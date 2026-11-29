@@ -92,11 +92,10 @@ the **saved** set, so save your edits first.
 set marked **managed** was put there by another system, and your edits may be
 overwritten the next time that system updates it.
 
-> **After saving a set, check the folders that use it.** Saving gives the set a
-> new identity (the page says *Saved as a new version — set id changed to …*).
-> Folder actions that were set to use it may not follow it to the new version.
-> Open each one and choose the set again. The folder's **Run log** shows failed
-> runs if one was missed.
+If someone else saved the set after you opened it, **Save** does not overwrite
+their changes. The page says *Someone else saved this set since you opened it.
+Reload to see their changes.* and keeps your edits on screen. Select the set again
+to load their version, then make your changes again.
 
 ## Prompt sets
 

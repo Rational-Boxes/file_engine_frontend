@@ -15,12 +15,22 @@
 
 // Typed method layer over the folder_actions API. Mirrors discussionService.
 
+import axios from 'axios'
 import folderActionsClient from '@/services/folderActionsClient'
 import type {
   ActionType, ActionBinding, BindingCreate, BindingUpdate, SorterRoute, ActionRun,
   ClassifierSetSummary, ClassifierSetFull, ClassifierTestResult, Classifier,
   NotifyTemplateSummary, NotifyTemplate, NotifyTemplateInput,
 } from '@/types/folderActions'
+
+// True when a save was refused because someone else saved the set first:
+// 409 {"detail": {"code": "revision_conflict", "current_revision": n}}.
+export function isRevisionConflict(error: unknown): boolean {
+  if (!axios.isAxiosError(error) || error.response?.status !== 409) return false
+  const detail = (error.response?.data as { detail?: unknown } | undefined)?.detail
+  return !!detail && typeof detail === 'object'
+    && (detail as { code?: unknown }).code === 'revision_conflict'
+}
 
 export const folderActionsService = {
   // --- action type catalog (the generic form schemas) ---
@@ -103,7 +113,10 @@ export const folderActionsService = {
     const { data } = await folderActionsClient.post('/classifier-sets', { name })
     return data
   },
-  async updateClassifierSet(setId: string, body: { name: string; classifiers: Classifier[] })
+  // The set keeps its id. `revision` is the one the editor loaded: a stale one is
+  // refused with 409 revision_conflict (see isRevisionConflict).
+  async updateClassifierSet(setId: string,
+      body: { name: string; classifiers: Classifier[]; revision?: number })
       : Promise<ClassifierSetFull> {
     const { data } = await folderActionsClient.put(`/classifier-sets/${setId}`, body)
     return data
