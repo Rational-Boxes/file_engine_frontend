@@ -45,6 +45,8 @@ export interface SecurityRule {
   action?: string | null
   outcome?: string | null
   then_action?: string | null
+  /** Count distinct values of this field instead of events; null = count events. */
+  distinct?: string | null
   severity: string
   response: string
   dry_run: boolean
