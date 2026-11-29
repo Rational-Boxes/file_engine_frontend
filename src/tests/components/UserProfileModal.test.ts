@@ -227,6 +227,47 @@ describe('UserProfileModal', () => {
     expect($('.up-ok')?.textContent).toContain('Invite sent')
   })
 
+  // S2: ldap_manager now refuses a re-send for someone who already set a
+  // password (the link would be a password reset for a live account), and
+  // rate-limits re-sends.
+  function httpError(status: number, detail: string) {
+    return Object.assign(new Error('Request failed with status code ' + status), {
+      isAxiosError: true, response: { status, data: { detail } },
+    })
+  }
+  const clickReinvite = () =>
+    $$('.up-btn').find((b) => b.textContent?.includes('Re-send invite'))!.click()
+
+  it('points at Forgot password when the person already has one (409)', async () => {
+    svc.reinvite.mockRejectedValue(httpError(409, 'has_password: use the reset flow'))
+    mountModal()
+    await flushPromises()
+    clickReinvite()
+    await flushPromises()
+    expect($('.up-err')?.textContent).toContain(
+      'This person has already set a password. Ask them to use Forgot password on the sign-in page.')
+    expect($('.up-ok')).toBeNull()
+  })
+
+  it('says to wait when re-sends are rate-limited (429)', async () => {
+    svc.reinvite.mockRejectedValue(httpError(429, 'too many requests'))
+    mountModal()
+    await flushPromises()
+    clickReinvite()
+    await flushPromises()
+    expect($('.up-err')?.textContent).toMatch(/invite was sent .*recently.*try again later/i)
+    expect($('.up-ok')).toBeNull()
+  })
+
+  it('still reports any other failure as before', async () => {
+    svc.reinvite.mockRejectedValue(new Error('boom'))
+    mountModal()
+    await flushPromises()
+    clickReinvite()
+    await flushPromises()
+    expect($('.up-err')?.textContent).toContain('boom')
+  })
+
   it('closes on Escape, but lets an open confirmation own the key first', async () => {
     const w = mountModal()
     await flushPromises()
