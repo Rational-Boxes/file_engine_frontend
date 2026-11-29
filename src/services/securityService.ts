@@ -38,10 +38,15 @@ export interface Incident {
   response: string
   match_count: number
   window_s: number
+  /** flagged | alerted | disabled | disable_refused | disable_failed |
+   *  disable_unavailable | would_disable (| disable_pending while it runs). */
   action_taken: string
   dry_run: boolean
   description: string | null
   status: string
+  /** What the response did: for auto_disable `removed_roles` (what to
+   *  re-grant to undo it), `refusal` (the code), or `error`. */
+  detail?: Record<string, unknown>
 }
 
 // A security rule (the DSL — mirrors audit_service.rules.Rule).
@@ -62,12 +67,18 @@ export interface SecurityRule {
   dry_run: boolean
   cooldown_s: number
   enabled: boolean
+  /** tenant | global; auto_disable needs tenant. */
+  scope?: string
+  audience?: string
 }
 
 export interface RulesView {
   effective: SecurityRule[]
   defaults: { rule_id: string; definition: SecurityRule; enabled: boolean; updated_at: string }[]
   overrides: { rule_id: string; definition: SecurityRule; enabled: boolean; updated_at: string }[]
+  /** auto_disable: whether this deployment actually removes anybody. Absent
+   *  (an older audit_service) means no. */
+  capabilities?: { auto_disable?: boolean }
 }
 
 export const securityService = {

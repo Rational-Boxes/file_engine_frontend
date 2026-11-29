@@ -32,7 +32,7 @@ vi.mock('@/services/securityService', async (orig) => ({
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ tenant: 'acme', user: 'boss' }) }))
 
 import SecurityRulesPanel from '@/components/security/SecurityRulesPanel.vue'
-import { blankRule, normaliseRule } from '@/components/security/securityRules'
+import { autoDisableProblems, blankRule, incidentOutcome, normaliseRule } from '@/components/security/securityRules'
 
 const $ = (sel: string) => document.querySelector(sel) as HTMLElement | null
 const $$ = (sel: string) => Array.from(document.querySelectorAll(sel)) as HTMLElement[]
@@ -207,5 +207,148 @@ describe('SecurityRulesPanel', () => {
     expect(svc.saveRule).not.toHaveBeenCalled()
     expect(svc.validate).not.toHaveBeenCalled()
     expect($('.err')?.textContent).toMatch(/threshold/i)
+  })
+})
+
+// Phase 2 S5 (PLAN_security_and_function_gaps.md §4): auto_disable now removes
+// the person from the workspace. Offered only when the deployment enforces it,
+// with its constraints explained, and every incident says what happened.
+describe('auto_disable constraints (client-side hint)', () => {
+  const ok = { ...blankRule(), id: 'r', category: 'access', action: 'read', outcome: 'ok',
+    group_by: 'actor', response: 'auto_disable' }
+
+  it('accepts an actor-grouped rule that is not an auth denial', () => {
+    expect(autoDisableProblems(ok)).toEqual([])
+    expect(normaliseRule(ok).errors).toEqual([])
+  })
+
+  it('needs group by actor', () => {
+    expect(autoDisableProblems({ ...ok, group_by: 'source_addr' }).join()).toMatch(/group by.*actor/i)
+    expect(normaliseRule({ ...ok, group_by: 'tenant' }).errors.join()).toMatch(/actor/i)
+  })
+
+  it('needs scope tenant', () => {
+    expect(autoDisableProblems({ ...ok, scope: 'global' } as never).join()).toMatch(/scope/i)
+  })
+
+  it('refuses auth rules that count denials, or any outcome', () => {
+    expect(autoDisableProblems({ ...ok, category: 'auth', outcome: 'denied' }).join()).toMatch(/sign-in/i)
+    expect(autoDisableProblems({ ...ok, category: 'auth', outcome: null }).join()).toMatch(/sign-in/i)
+    expect(autoDisableProblems({ ...ok, category: 'auth', outcome: 'ok' })).toEqual([])
+  })
+
+  it('does not apply to flag or alert', () => {
+    expect(autoDisableProblems({ ...ok, response: 'flag', group_by: 'tenant', category: 'auth', outcome: 'denied' })).toEqual([])
+  })
+})
+
+describe('incidentOutcome', () => {
+  const inc = (action_taken: string, detail: Record<string, unknown> = {}) =>
+    ({ action_taken, detail } as never)
+
+  it('puts every auto_disable outcome in words', () => {
+    expect(incidentOutcome(inc('disabled', { removed_roles: ['users'] }))).toBe('Removed from workspace')
+    expect(incidentOutcome(inc('disable_refused', { refusal: 'last_administrator' })))
+      .toBe('Not removed (refused: last_administrator)')
+    expect(incidentOutcome(inc('disable_failed', { error: 'http 503' }))).toMatch(/^Not removed \(.*failed/i)
+    expect(incidentOutcome(inc('disable_unavailable'))).toMatch(/^Not removed \(.*not enforced/i)
+    expect(incidentOutcome(inc('would_disable'))).toBe('Would remove (dry run)')
+  })
+
+  it('says when the person was already not a member', () => {
+    expect(incidentOutcome(inc('disabled', { suspended: false, reason: 'not_a_member' })))
+      .toMatch(/Removed from workspace.*not a member/i)
+  })
+
+  it('a refusal without a code still reads as refused', () => {
+    expect(incidentOutcome(inc('disable_refused'))).toBe('Not removed (refused: unknown)')
+  })
+
+  it('leaves flag and alert readable and unknown values as they are', () => {
+    expect(incidentOutcome(inc('flagged'))).toBe('Flagged')
+    expect(incidentOutcome(inc('alerted'))).toBe('Alerted')
+    expect(incidentOutcome(inc('something_new'))).toBe('something_new')
+  })
+})
+
+describe('SecurityRulesPanel auto_disable', () => {
+  const options = () => Array.from(field('response').querySelectorAll('option')).map((o) => o.value)
+
+  it('hides auto_disable when the deployment does not enforce it', async () => {
+    svc.rules.mockResolvedValue({ effective: [], defaults: [], overrides: [],
+      capabilities: { auto_disable: false } })
+    await mountPanel()
+    button('New rule').click()
+    await flushPromises()
+    expect(options()).toEqual(['flag', 'alert'])
+  })
+
+  it('hides it when the server says nothing about capabilities (older audit_service)', async () => {
+    await mountPanel()
+    button('New rule').click()
+    await flushPromises()
+    expect(options()).not.toContain('auto_disable')
+  })
+
+  it('offers auto_disable when enforced, and explains its constraints when chosen', async () => {
+    svc.rules.mockResolvedValue({ effective: [], defaults: [], overrides: [],
+      capabilities: { auto_disable: true } })
+    await mountPanel()
+    button('New rule').click()
+    await flushPromises()
+    expect(options()).toContain('auto_disable')
+    expect($('.auto-disable-hint')).toBeNull()
+    await setField('response', 'auto_disable')
+    const hint = $('.auto-disable-hint')?.textContent || ''
+    expect(hint).toMatch(/removes the person from this workspace/i)
+    expect(hint).toMatch(/group by.*actor/i)
+    expect(hint).toMatch(/sign-in/i)
+  })
+
+  it('will not save an auto_disable rule that breaks the constraints', async () => {
+    svc.rules.mockResolvedValue({ effective: [], defaults: [], overrides: [],
+      capabilities: { auto_disable: true } })
+    await mountPanel()
+    button('New rule').click()
+    await flushPromises()
+    await setField('id', 'lockout')
+    await setField('category', 'auth')
+    await setField('outcome', 'denied')
+    await setField('response', 'auto_disable')
+    button('Save').click()
+    await flushPromises()
+    expect(svc.saveRule).not.toHaveBeenCalled()
+    expect($('.err')?.textContent).toMatch(/sign-in/i)
+  })
+
+  it('marks an existing auto_disable rule "not enforced" when the deployment cannot enforce it', async () => {
+    const r = { ...blankRule(), id: 'old', category: 'access', response: 'auto_disable' }
+    svc.rules.mockResolvedValue({ effective: [r], defaults: [], overrides: [],
+      capabilities: { auto_disable: false } })
+    await mountPanel()
+    expect(document.body.textContent).toContain('not enforced')
+    // Editing it keeps its response selectable rather than silently changing it.
+    button('Edit').click()
+    await flushPromises()
+    expect(options()).toContain('auto_disable')
+  })
+
+  it('shows the incident outcome in words, with the removed roles', async () => {
+    svc.incidents.mockResolvedValue([
+      { id: 1, ts: '2026-11-29T10:00:00Z', tenant: 'acme', rule_id: 'exfil', group_by: 'actor',
+        group_key: 'm@x', actor: 'm@x', severity: 'warn', response: 'auto_disable', match_count: 3,
+        window_s: 300, action_taken: 'disabled', dry_run: false, description: null, status: 'open',
+        detail: { removed_roles: ['users', 'editors'] } },
+      { id: 2, ts: '2026-11-29T10:00:00Z', tenant: 'acme', rule_id: 'exfil', group_by: 'actor',
+        group_key: 'a@x', actor: 'a@x', severity: 'warn', response: 'auto_disable', match_count: 3,
+        window_s: 300, action_taken: 'disable_refused', dry_run: false, description: null, status: 'open',
+        detail: { refusal: 'last_administrator' } },
+    ])
+    await mountPanel()
+    const text = document.body.textContent || ''
+    expect(text).toContain('Removed from workspace')
+    expect(text).toMatch(/users, editors/)
+    expect(text).toContain('Not removed (refused: last_administrator)')
+    expect(text).not.toContain('disable_refused')
   })
 })

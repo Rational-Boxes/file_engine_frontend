@@ -29,7 +29,10 @@
             <td><span class="sev" :class="i.severity">{{ i.severity }}</span></td>
             <td class="actor"><button class="link" @click="auditForActor(i.actor)">{{ i.actor || i.group_key }}</button></td>
             <td>{{ i.match_count }}</td>
-            <td>{{ i.action_taken }}<span v-if="i.dry_run" class="muted"> (dry-run)</span></td>
+            <td class="outcome">
+              {{ incidentOutcome(i) }}<span v-if="i.dry_run && i.action_taken !== 'would_disable'" class="muted"> (dry-run)</span>
+              <span v-if="removedRoles(i).length" class="muted roles-removed">roles removed: {{ removedRoles(i).join(', ') }}</span>
+            </td>
             <td><span class="badge">{{ i.status }}</span></td>
             <td><button v-if="i.status === 'open'" class="link" @click="ackIncident(i.id)">ack</button></td>
           </tr>
@@ -46,7 +49,7 @@
       <li v-for="r in rules" :key="r.id">
         <span class="grow"><strong>{{ r.id }}</strong> <span class="muted">{{ r.description }}</span></span>
         <span class="sev" :class="r.severity">{{ r.severity }}</span>
-        <span class="badge">{{ r.response }}<span v-if="r.dry_run"> · dry-run</span></span>
+        <span class="badge">{{ r.response }}<span v-if="r.dry_run"> · dry-run</span><span v-if="r.response === 'auto_disable' && !autoDisableEnforced"> · not enforced</span></span>
         <label class="chk"><input type="checkbox" :checked="r.enabled" @change="toggleRuleEnabled(r)" /> on</label>
         <button class="link" @click="editRule(r)">Edit</button>
         <button class="link danger" @click="removeRule(r.id)">Delete</button>
@@ -83,10 +86,17 @@
           <select v-model="editing.severity"><option v-for="s in SEVERITIES" :key="s" :value="s">{{ s }}</option></select>
         </label>
         <label>response
-          <select v-model="editing.response"><option v-for="rr in RESPONSES" :key="rr" :value="rr">{{ rr }}</option></select>
+          <select v-model="editing.response"><option v-for="rr in responseOptions" :key="rr" :value="rr">{{ rr === 'auto_disable' && !autoDisableEnforced ? 'auto_disable (not enforced)' : rr }}</option></select>
         </label>
         <label class="chk">dry-run<input type="checkbox" v-model="editing.dry_run" /></label>
       </div>
+      <p v-if="!rawMode && editing.response === 'auto_disable'" class="auto-disable-hint muted">
+        auto_disable removes the person from this workspace, ends their sessions everywhere within
+        seconds and revokes their WebDAV, MCP and API keys. It needs <strong>group by</strong> = actor,
+        and cannot be used on failed sign-ins (category auth with outcome denied or any) — the
+        person counted there is the one being attacked. Use dry-run first.
+        <span v-if="!autoDisableEnforced"> This deployment does not enforce it: such incidents remove nobody.</span>
+      </p>
       <textarea v-else v-model="rawText" class="raw-dsl" rows="14" spellcheck="false"></textarea>
       </div>
       <footer class="rule-modal-foot">
@@ -102,11 +112,11 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { securityService, type Incident, type SecurityRule, type ValidateResult } from '@/services/securityService'
 import { useAuthStore } from '@/stores/auth'
 import { errorMessage } from '@/services/apiClient'
-import { blankRule, normaliseRule } from './securityRules'
+import { blankRule, incidentOutcome, normaliseRule, removedRoles } from './securityRules'
 
 const emit = defineEmits<{ (e: 'jump-to-audit', actor: string): void }>()
 
@@ -119,6 +129,12 @@ const AUDIT_CATEGORIES = ['access', 'mutate', 'permission', 'user', 'auth', 'adm
 const AUDIT_OUTCOMES = ['ok', 'denied', 'error']
 const SEVERITIES = ['info', 'warn', 'serious', 'critical']
 const RESPONSES = ['flag', 'alert', 'auto_disable']
+// auto_disable is offered only where the deployment enforces it
+// (capabilities.auto_disable). A rule that already has it keeps it selectable,
+// so editing it never silently changes its response.
+const autoDisableEnforced = ref(false)
+const responseOptions = computed(() =>
+  RESPONSES.filter((r) => r !== 'auto_disable' || autoDisableEnforced.value || editing.value?.response === 'auto_disable'))
 const GROUP_BYS = ['actor', 'source_addr', 'tenant']
 const incidents = ref<Incident[]>([])
 const rules = ref<SecurityRule[]>([])
@@ -160,7 +176,9 @@ function fmtTs(ts: string) {
 const loadSecurity = wrap(async () => {
   const t = auth.tenant ?? ''
   incidents.value = await securityService.incidents(t)
-  rules.value = (await securityService.rules(t)).effective
+  const view = await securityService.rules(t)
+  rules.value = view.effective
+  autoDisableEnforced.value = view.capabilities?.auto_disable === true
 })
 const ackIncident = (id: number) => wrap(async () => {
   await securityService.setIncidentStatus(id, 'acknowledged', auth.tenant ?? '')
@@ -294,6 +312,8 @@ select { border: 1px solid var(--border); border-radius: 8px; background: var(--
 .ts { white-space: nowrap; color: var(--muted); }
 .actor { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .empty { text-align: center; padding: 16px; }
+.roles-removed { display: block; }
+.auto-disable-hint { margin: 10px 0 0; line-height: 1.45; }
 
 /* --- security --- */
 .rules-head { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
