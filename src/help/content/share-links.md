@@ -154,7 +154,8 @@ verified email address of the outside person involved.
 Practically, that means **"who did we ever send this to, and did they open it?"**
 has an answer, months later, without anyone having to have kept notes.
 
-Administrators can additionally see every link in the organisation, filter by
-creator or recipient domain, and revoke them. They cannot create links on your
-behalf, cannot recover a link's URL, and see only files their own permissions
-already allow.
+Administrators can additionally see every link in the organisation on
+[Shared outside](#admin-shares), filter by creator or recipient, and revoke
+them. They see where each shared item was when it was shared; opening the item
+itself still needs their own permissions. They cannot create links on your
+behalf or recover a link's URL.

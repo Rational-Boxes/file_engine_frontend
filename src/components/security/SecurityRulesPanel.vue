@@ -71,7 +71,7 @@
         </label>
         <label>action<input v-model="editing.action" placeholder="any" /></label>
         <label>outcome
-          <select v-model="editing.outcome"><option value="">any</option><option v-for="o in AUDIT_OUTCOMES" :key="o" :value="o">{{ o }}</option></select>
+          <select v-model="editing.outcome"><option :value="null">any</option><option v-for="o in AUDIT_OUTCOMES" :key="o" :value="o">{{ o }}</option></select>
         </label>
         <label>group by
           <select v-model="editing.group_by"><option v-for="g in GROUP_BYS" :key="g" :value="g">{{ g }}</option></select>
@@ -93,7 +93,7 @@
         <button class="btn" :disabled="busy" @click="saveRule">Save</button>
         <button class="btn ghost" :disabled="busy" @click="validateEditing">Validate against history</button>
         <button class="link" @click="cancelEdit">Cancel</button>
-        <span v-if="validateResult" class="ok">would fire {{ validateResult.would_fire }}× over {{ validateResult.events_examined }} recent events</span>
+        <span v-if="validateResult" class="ok">{{ validateSummary(validateResult) }}</span>
       </footer>
       </div>
     </div>
@@ -103,9 +103,10 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { securityService, type Incident, type SecurityRule } from '@/services/securityService'
+import { securityService, type Incident, type SecurityRule, type ValidateResult } from '@/services/securityService'
 import { useAuthStore } from '@/stores/auth'
 import { errorMessage } from '@/services/apiClient'
+import { blankRule, normaliseRule } from './securityRules'
 
 const emit = defineEmits<{ (e: 'jump-to-audit', actor: string): void }>()
 
@@ -125,7 +126,17 @@ const securityLoaded = ref(false)
 const editing = ref<SecurityRule | null>(null)
 const rawMode = ref(false)
 const rawText = ref('')
-const validateResult = ref<{ would_fire: number; events_examined: number } | null>(null)
+const validateResult = ref<ValidateResult | null>(null)
+
+// The server replays the NEWEST events in time order and says which span it
+// covered (from_ts..to_ts); "recent" alone hid that it was ever the oldest.
+function validateSummary(r: ValidateResult): string {
+  if (!r.events_examined || !r.from_ts || !r.to_ts) {
+    return `would fire ${r.would_fire}× — no matching history to replay`
+  }
+  const f = (t: string) => new Date(t).toLocaleString()
+  return `would fire ${r.would_fire}× over ${r.events_examined} events from ${f(r.from_ts)} to ${f(r.to_ts)}`
+}
 
 function wrap(fn: () => Promise<void>) {
   return async () => {
@@ -146,13 +157,6 @@ function fmtTs(ts: string) {
   return isNaN(d.getTime()) ? ts : d.toLocaleString()
 }
 
-function blankRule(): SecurityRule {
-  return {
-    id: '', description: '', category: 'auth', group_by: 'actor', window_s: 300, threshold: 5,
-    action: '', outcome: '', then_action: '', severity: 'warn', response: 'flag',
-    dry_run: false, cooldown_s: 300, enabled: true,
-  }
-}
 const loadSecurity = wrap(async () => {
   const t = auth.tenant ?? ''
   incidents.value = await securityService.incidents(t)
@@ -204,19 +208,30 @@ function toggleRaw() {
   }
   rawMode.value = !rawMode.value
 }
+// The rule as it will be sent, normalised the same way for Save and Validate.
+// Returns null (with the reason in `error`) when nothing should be sent.
 function currentRule(): SecurityRule | null {
   if (!editing.value) return null
-  if (!rawMode.value) return editing.value
-  try {
-    return { ...editing.value, ...JSON.parse(rawText.value) }
-  } catch {
-    error.value = 'Invalid JSON'
+  let r: SecurityRule = editing.value
+  if (rawMode.value) {
+    try {
+      r = { ...editing.value, ...JSON.parse(rawText.value) }
+    } catch {
+      error.value = 'Invalid JSON'
+      return null
+    }
+  }
+  const { rule, errors } = normaliseRule(r)
+  if (errors.length) {
+    error.value = errors.join('; ')
     return null
   }
+  return rule
 }
 const saveRule = wrap(async () => {
   const r = currentRule()
-  if (!r || !r.id) {
+  if (!r) return
+  if (!r.id) {
     error.value = 'A rule id is required'
     return
   }
@@ -229,7 +244,13 @@ const removeRule = (id: string) => wrap(async () => {
   await loadSecurity()
 })()
 const toggleRuleEnabled = (r: SecurityRule) => wrap(async () => {
-  await securityService.saveRule({ ...r, enabled: !r.enabled }, auth.tenant ?? '')
+  // Normalised too: a rule stored before the '' -> null fix is re-saved clean.
+  const { rule, errors } = normaliseRule({ ...r, enabled: !r.enabled })
+  if (errors.length) {
+    error.value = errors.join('; ')
+    return
+  }
+  await securityService.saveRule(rule, auth.tenant ?? '')
   await loadSecurity()
 })()
 const validateEditing = wrap(async () => {

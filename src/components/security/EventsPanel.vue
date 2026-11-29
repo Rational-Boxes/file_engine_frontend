@@ -49,8 +49,9 @@ import { useAuthStore } from '@/stores/auth'
 const auth = useAuthStore()
 
 const eventFeed = ref<AuditRow[]>([])
-// Hide the current user's own audit_read entries from the live feed: polling the
-// audit log to build this feed generates them, so they are self-referential noise.
+// Feed polls carry feed=1 and the server leaves audit_read rows out of the feed.
+// Hiding the viewer's own audit_read rows here too is kept for a server that
+// predates that: it only ever removes self-referential noise.
 const visibleEvents = computed(() =>
   eventFeed.value.filter((r) => !(r.action === 'audit_read' && r.actor === auth.user)),
 )
@@ -65,7 +66,7 @@ function fmtTs(ts: string) {
 async function refreshEvents() {
   if (eventsPaused.value) return
   try {
-    eventFeed.value = (await auditService.query({ tenant: auth.tenant ?? '', page: 0, page_size: 30 })).rows
+    eventFeed.value = (await auditService.query({ tenant: auth.tenant ?? '', page: 0, page_size: 30, feed: 1 })).rows
   } catch {
     /* keep the last feed on a transient error */
   }

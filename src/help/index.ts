@@ -43,6 +43,7 @@ const CATEGORY_ORDER = [
   '3D & CAD/BIM',
   'AI Research',
   'Your account',
+  'Administration',
 ]
 
 // The landing topic opened when help is launched from the global link with no

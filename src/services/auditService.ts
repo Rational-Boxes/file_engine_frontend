@@ -44,6 +44,10 @@ export interface AuditQueryParams {
   to?: string
   page?: number
   page_size?: number
+  /** Set ONLY by the live feed's polls: the server audits them as one
+   *  coalesced audit_read and leaves audit_read rows out of the feed (S9).
+   *  Searches and exports never carry it, so they stay fully audited. */
+  feed?: 1
 }
 
 export interface AuditQueryResult {

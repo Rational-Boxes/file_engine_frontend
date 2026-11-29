@@ -172,7 +172,7 @@ import {
   type AdminUserDetail,
   type Role,
 } from '@/services/ldapAdminService'
-import { errorMessage } from '@/services/apiClient'
+import { errorMessage, errorStatus } from '@/services/apiClient'
 
 const props = defineProps<{
   // null = closed. The uid, not the roster row, so the modal always shows what
@@ -304,7 +304,24 @@ const saveRoles = () =>
 const reinvite = () =>
   run(async () => {
     if (!user.value) return
-    await ldapAdminService.reinvite(user.value.uid)
+    try {
+      await ldapAdminService.reinvite(user.value.uid)
+    } catch (e) {
+      // The server sends an invite only to a member who has not set a password
+      // yet (409 otherwise: an invite link for a live account would be a
+      // password reset by another name), and limits how often (429).
+      const st = errorStatus(e)
+      if (st === 409) {
+        error.value =
+          'This person has already set a password. Ask them to use Forgot password on the sign-in page.'
+        return
+      }
+      if (st === 429) {
+        error.value = 'An invite was sent to this person recently. Please try again later.'
+        return
+      }
+      throw e
+    }
     reinvited.value = true
   })
 

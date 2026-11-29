@@ -2,7 +2,7 @@
 id: files
 title: Uploading & organizing files
 category: Working with files
-keywords: [files, upload, folder, browse, move, copy, rename, delete, undelete, trash, drag, drop, download, breadcrumbs, clipboard, thumbnail, preview, generate preview, icon, executable, archive, binary, zip, download folder]
+keywords: [files, upload, folder, browse, move, copy, rename, delete, undelete, trash, drag, drop, download, breadcrumbs, clipboard, thumbnail, preview, generate preview, icon, executable, archive, binary, zip, download folder, erase, erasure, permanent]
 order: 1
 related: [versions, editing, sharing, folder-actions, search, acl-inheritance]
 ---
@@ -133,6 +133,32 @@ if a conversion finishes without producing anything to show.
 Deleting is a **soft delete** — the item is hidden, not destroyed. The confirmation
 says as much: *"Deletes are soft — restore it with Undelete."* Toggle
 **🗑 Show deleted** to reveal removed items, then **Undelete** to bring one back.
+
+## Erasing permanently
+
+Sometimes a file has to be truly destroyed, for example to meet a legal or
+contractual request to remove someone's data. That is a separate, second step,
+and only members of your workspace's **erasure_admins** group can take it.
+Everyone else never sees the option.
+
+1. Delete the item as usual.
+2. Turn on **🗑 Show deleted**, open the deleted item's **⋮** menu, and choose
+   **⚠ Erase permanently**. It is offered only on items that are already
+   deleted, never on a live one.
+3. Type the item's name exactly to confirm, then choose **Erase permanently**.
+
+> **This cannot be undone.** Unlike a delete, there is no **Undelete** afterwards.
+> Every version of the file is destroyed, along with everything made from it
+> across the system: previews, extracted text, search results and comments.
+> Erasing a folder erases everything inside it. A record that the item existed,
+> and who erased it and when, is kept. Its contents are not, and by default
+> neither is its name.
+
+The item leaves the list straight away. A notice then says either that it **has
+been erased**, or that it is **Erasing** with a number of services *still to
+confirm*. The second one means the file itself is already gone, but other parts
+of the system have not yet confirmed that they have removed their copies, so
+FileEngine does not yet call it erased.
 
 ## The file details drawer
 

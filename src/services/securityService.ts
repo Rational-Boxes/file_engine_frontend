@@ -16,6 +16,16 @@
 import auditClient from './auditClient'
 
 // A flagged security incident (rules engine, §11).
+/** POST /v1/security/rules/validate. from_ts/to_ts bound the replayed span;
+ *  null when nothing matched. */
+export interface ValidateResult {
+  would_fire: number
+  events_examined: number
+  from_ts?: string | null
+  to_ts?: string | null
+  limit?: number
+}
+
 export interface Incident {
   id: number
   ts: string
@@ -45,6 +55,8 @@ export interface SecurityRule {
   action?: string | null
   outcome?: string | null
   then_action?: string | null
+  /** Count distinct values of this field instead of events; null = count events. */
+  distinct?: string | null
   severity: string
   response: string
   dry_run: boolean
@@ -81,7 +93,7 @@ export const securityService = {
     await auditClient.delete(`/v1/security/rules/${encodeURIComponent(ruleId)}`, { params: { tenant } })
   },
 
-  async validate(rule: SecurityRule, tenant: string): Promise<{ would_fire: number; events_examined: number }> {
+  async validate(rule: SecurityRule, tenant: string): Promise<ValidateResult> {
     return (await auditClient.post('/v1/security/rules/validate', rule, { params: { tenant } })).data
   },
 }

@@ -40,7 +40,7 @@ vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ replac
 import AdminOpsView from '@/views/AdminOpsView.vue'
 
 const mountView = () =>
-  mount(AdminOpsView, { global: { stubs: { AppNav: true, PromptSetsPanel: { template: '<div class="psp" />' } } } })
+  mount(AdminOpsView, { global: { stubs: { AppNav: true, HelpIcon: true, PromptSetsPanel: { template: '<div class="psp" />' } } } })
 
 const tabLabels = (w: ReturnType<typeof mountView>) => w.findAll('.tabs button').map((b) => b.text())
 

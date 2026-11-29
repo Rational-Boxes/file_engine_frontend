@@ -111,6 +111,9 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
     reporters: ['default', 'html'],
+    // Specs that pin a time zone (process.env.TZ) need their own process: a
+    // worker thread's zone cannot be changed once the process has one.
+    poolMatchGlobs: [['**/*TimeWindow.test.ts', 'forks']],
     coverage: {
       reporter: ['text', 'html', 'lcov'],
       exclude: ['node_modules/', 'src/tests/', 'src/**/types.ts', 'src/main.ts', 'src/App.vue', 'src/router/**/*']

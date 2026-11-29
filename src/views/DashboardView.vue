@@ -19,7 +19,7 @@
   <AppNav />
   <div class="dash">
     <header class="dash-head">
-      <h1>Dashboard</h1>
+      <h1>Dashboard <HelpIcon topic="dashboard" label="About your Dashboard" /></h1>
       <button class="link" :disabled="d.loading" @click="d.refresh()">
         {{ d.loading ? 'Refreshing…' : 'Refresh' }}
       </button>
@@ -112,6 +112,7 @@
 </template>
 
 <script setup lang="ts">
+import HelpIcon from '@/components/HelpIcon.vue'
 import { computed, onMounted, onBeforeUnmount } from 'vue'
 import { useDiscussionStore } from '@/stores/discussion'
 import AppNav from '@/components/AppNav.vue'

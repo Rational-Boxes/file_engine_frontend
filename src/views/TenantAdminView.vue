@@ -19,7 +19,7 @@
   <div class="tadmin">
     <AppNav />
     <main class="content">
-      <h1>Tenant administration</h1>
+      <h1>Tenant administration <HelpIcon topic="admin-users" label="Managing users &amp; access" /></h1>
       <nav class="tabs">
         <button v-for="t in TABS" :key="t" :class="{ active: tab === t }" @click="tab = t">{{ t }}</button>
       </nav>
@@ -81,6 +81,7 @@
 </template>
 
 <script setup lang="ts">
+import HelpIcon from '@/components/HelpIcon.vue'
 import { onMounted, ref } from 'vue'
 import AppNav from '@/components/AppNav.vue'
 import TwoFactorPolicyEditor from '@/components/TwoFactorPolicyEditor.vue'
