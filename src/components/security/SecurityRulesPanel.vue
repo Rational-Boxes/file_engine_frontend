@@ -93,7 +93,7 @@
         <button class="btn" :disabled="busy" @click="saveRule">Save</button>
         <button class="btn ghost" :disabled="busy" @click="validateEditing">Validate against history</button>
         <button class="link" @click="cancelEdit">Cancel</button>
-        <span v-if="validateResult" class="ok">would fire {{ validateResult.would_fire }}× over {{ validateResult.events_examined }} recent events</span>
+        <span v-if="validateResult" class="ok">{{ validateSummary(validateResult) }}</span>
       </footer>
       </div>
     </div>
@@ -103,7 +103,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { securityService, type Incident, type SecurityRule } from '@/services/securityService'
+import { securityService, type Incident, type SecurityRule, type ValidateResult } from '@/services/securityService'
 import { useAuthStore } from '@/stores/auth'
 import { errorMessage } from '@/services/apiClient'
 import { blankRule, normaliseRule } from './securityRules'
@@ -126,7 +126,17 @@ const securityLoaded = ref(false)
 const editing = ref<SecurityRule | null>(null)
 const rawMode = ref(false)
 const rawText = ref('')
-const validateResult = ref<{ would_fire: number; events_examined: number } | null>(null)
+const validateResult = ref<ValidateResult | null>(null)
+
+// The server replays the NEWEST events in time order and says which span it
+// covered (from_ts..to_ts); "recent" alone hid that it was ever the oldest.
+function validateSummary(r: ValidateResult): string {
+  if (!r.events_examined || !r.from_ts || !r.to_ts) {
+    return `would fire ${r.would_fire}× — no matching history to replay`
+  }
+  const f = (t: string) => new Date(t).toLocaleString()
+  return `would fire ${r.would_fire}× over ${r.events_examined} events from ${f(r.from_ts)} to ${f(r.to_ts)}`
+}
 
 function wrap(fn: () => Promise<void>) {
   return async () => {

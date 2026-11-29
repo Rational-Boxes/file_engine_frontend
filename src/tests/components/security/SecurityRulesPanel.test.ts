@@ -147,6 +147,35 @@ describe('SecurityRulesPanel', () => {
     expect(sent.action).toBeNull()
   })
 
+  it('says which span of history the validation replayed', async () => {
+    svc.validate.mockResolvedValue({
+      would_fire: 3, events_examined: 120, limit: 5000,
+      from_ts: '2026-11-20T08:00:00Z', to_ts: '2026-11-29T09:30:00Z',
+    })
+    await mountPanel()
+    button('New rule').click()
+    await flushPromises()
+    await setField('id', 'brute')
+    button('Validate against history').click()
+    await flushPromises()
+    const text = document.body.textContent || ''
+    expect(text).toContain('would fire 3×')
+    expect(text).toContain('120 events')
+    expect(text).not.toContain('recent events')
+    expect(text).toMatch(/2026/)
+  })
+
+  it('says plainly when there was no history to replay', async () => {
+    svc.validate.mockResolvedValue({ would_fire: 0, events_examined: 0, from_ts: null, to_ts: null })
+    await mountPanel()
+    button('New rule').click()
+    await flushPromises()
+    await setField('id', 'brute')
+    button('Validate against history').click()
+    await flushPromises()
+    expect(document.body.textContent).toContain('no matching history')
+  })
+
   it('normalises a raw-DSL rule before saving it', async () => {
     await mountPanel()
     button('New rule').click()
