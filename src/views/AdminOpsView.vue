@@ -19,7 +19,7 @@
   <div class="admin-ops">
     <AppNav />
     <main class="content" :class="{ wide: tab === 'Classifier sets' || tab === 'Email templates' || tab === 'Prompt sets' }">
-      <h1 class="title">System configuration</h1>
+      <h1 class="title">System configuration <HelpIcon topic="admin-system" label="About the System page" /></h1>
       <nav class="tabs">
         <button v-for="t in tabs" :key="t" :class="{ active: tab === t }" @click="select(t)">{{ t }}</button>
       </nav>
@@ -94,6 +94,7 @@
 </template>
 
 <script setup lang="ts">
+import HelpIcon from '@/components/HelpIcon.vue'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppNav from '@/components/AppNav.vue'

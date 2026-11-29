@@ -19,7 +19,7 @@
   <div class="sec-view">
     <AppNav />
     <main class="content wide">
-      <h1 class="title">Security</h1>
+      <h1 class="title">Security <HelpIcon topic="admin-security" label="Security &amp; audit" /></h1>
       <!--
         Reachable by URL even with the nav entry hidden, so the view answers for
         itself rather than mounting three panels that can only report they
@@ -46,6 +46,7 @@
 </template>
 
 <script setup lang="ts">
+import HelpIcon from '@/components/HelpIcon.vue'
 import { computed, ref } from 'vue'
 import AppNav from '@/components/AppNav.vue'
 import { useCapabilities } from '@/composables/useCapabilities'

@@ -46,6 +46,7 @@ function mountView() {
     global: {
       stubs: {
         AppNav: { template: '<nav />' },
+        HelpIcon: true,
         RouterLink: { name: 'RouterLink', props: ['to'], template: '<a><slot/></a>' },
       },
     },

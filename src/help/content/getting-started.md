@@ -29,6 +29,7 @@ FileEngine to your computer as a network drive.
 
 **Working with files**
 
+- [Your Dashboard](#dashboard) — what needs you, your reviews and share links, and what changed.
 - [Uploading & organizing files](#files) — browse, upload, move, and delete.
 - [Version history](#versions) — every change is kept; download or roll back.
 - [Editing documents in your browser](#editing) — edit Office files and web pages

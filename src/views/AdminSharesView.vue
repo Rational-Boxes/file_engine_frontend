@@ -29,7 +29,7 @@
     <AppNav />
     <main class="ash-main">
       <header class="ash-head">
-        <h1>Shared outside</h1>
+        <h1>Shared outside <HelpIcon topic="admin-shares" label="Overseeing external sharing" /></h1>
         <p class="muted">
           Links that let people without an account reach this tenant's files.
         </p>
@@ -187,6 +187,7 @@
 </template>
 
 <script setup lang="ts">
+import HelpIcon from '@/components/HelpIcon.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppNav from '@/components/AppNav.vue'
