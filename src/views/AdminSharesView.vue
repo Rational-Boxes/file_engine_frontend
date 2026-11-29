@@ -149,7 +149,17 @@
                 {{ r.creator }}
               </button>
             </td>
-            <td>{{ r.recipient_count }}</td>
+            <!-- An open video link has no recipients at all, so a bare count
+                 of 0 would rank the most exposed link on the page as the
+                 least (S10). Say who can actually get in. -->
+            <td>
+              <span v-if="exposure(r) === 'open'" class="ash-open">Anyone with the link</span>
+              <span v-else-if="exposure(r) === 'claimed'" class="ash-claimed">
+                Anyone with an email<template v-if="r.recipient_count">
+                  ({{ r.recipient_count }} expected)</template>
+              </span>
+              <template v-else>{{ r.recipient_count }}</template>
+            </td>
             <td><span class="ash-st" :data-st="r.status">{{ r.status }}</span></td>
             <td>{{ r.expires_at ? until(r.expires_at) : 'never' }}</td>
             <td>{{ r.max_uses ? `${r.uses_consumed} / ${r.max_uses}` : r.uses_consumed }}</td>
@@ -192,7 +202,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppNav from '@/components/AppNav.vue'
 import { useCapabilities } from '@/composables/useCapabilities'
-import { shareService, type AdminShareLink } from '@/services/shareService'
+import { ShareKind, shareService, type AdminShareLink } from '@/services/shareService'
 import { errorMessage } from '@/services/apiClient'
 
 const { features } = useCapabilities()
@@ -211,17 +221,29 @@ const anyFilter = computed(() =>
 
 /**
  * Into the ordinary file browser, which takes `?folder=` or `?file=` — a file
- * link points at a file, the other two kinds at a folder. Whatever the admin's
- * own ACLs say applies there; nothing is bypassed by having arrived from here.
+ * or video link points at a file, the other two kinds at a folder. Whatever
+ * the admin's own ACLs say applies there; nothing is bypassed by having
+ * arrived from here.
  */
 function browseTo(r: AdminShareLink) {
-  return r.kind === 0
+  return r.kind === ShareKind.FILE || r.kind === ShareKind.MEDIA
     ? { path: '/files', query: { file: r.resource_uid } }
     : { path: '/files', query: { folder: r.resource_uid } }
 }
 
 function kindLabel(kind: number): string {
-  return kind === 1 ? 'Drop box' : kind === 2 ? 'Folder' : 'File'
+  return kind === ShareKind.UPLOAD ? 'Drop box'
+    : kind === ShareKind.FOLDER ? 'Folder'
+      : kind === ShareKind.MEDIA ? 'Video' : 'File'
+}
+
+/** Who can get through a video link without being on a list: `open` is
+ *  anyone holding the URL, `claimed` anyone who types an email (never
+ *  checked). Only video links have these modes; everything else is gated
+ *  by its recipient list. */
+function exposure(r: AdminShareLink): 'open' | 'claimed' | null {
+  if (r.kind !== ShareKind.MEDIA) return null
+  return r.access_mode === 'open' || r.access_mode === 'claimed' ? r.access_mode : null
 }
 
 /** The tail of the path — a full path eats the row, and the tail identifies it. */
@@ -361,6 +383,8 @@ onMounted(() => void load())
 .ash-st[data-st='revoked'] { color: var(--muted); }
 .ash-st[data-st='blocked'] { color: var(--danger); border-color: var(--danger); }
 .ash-err { color: var(--danger); font-size: .85rem; }
+.ash-open { color: var(--danger); font-weight: 600; }
+.ash-claimed { color: var(--danger); }
 /* No warning token in the palette; danger is the honest nearest neighbour and
    truncation IS a "you are not seeing everything" warning. */
 .ash-trunc { font-size: .8rem; color: var(--danger); }

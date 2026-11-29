@@ -226,3 +226,70 @@ describe('AdminSharesView truncation', () => {
     expect(w.find('.ash-trunc').exists()).toBe(false)
   })
 })
+
+// S10: an open video link has 0 recipients, so the Recipients cell read "0"
+// for the most exposed link on the page; the kind read "File" and the deep
+// link pointed at a folder that does not exist.
+describe('AdminSharesView video links', () => {
+  function cells(w: ReturnType<typeof mountView>) {
+    return w.findAll('tbody tr')[0].findAll('td')
+  }
+
+  it('says an open video link is reachable by anyone with the URL, as a danger', async () => {
+    listTenant.mockResolvedValue({
+      links: [row({ kind: 3, access_mode: 'open', recipient_count: 0 })], truncated: false,
+    })
+    const w = mountView()
+    await flushPromises()
+    const recip = cells(w)[3]
+    expect(recip.text()).toMatch(/anyone with the link/i)
+    expect(recip.find('.ash-open').exists()).toBe(true)
+  })
+
+  it('says a claimed video link takes any typed email, with how many are expected', async () => {
+    listTenant.mockResolvedValue({
+      links: [row({ kind: 3, access_mode: 'claimed', recipient_count: 4 })], truncated: false,
+    })
+    const w = mountView()
+    await flushPromises()
+    const recip = cells(w)[3]
+    expect(recip.text()).toMatch(/anyone with an email/i)
+    expect(recip.text()).toMatch(/4 expected/)
+    expect(recip.find('.ash-open').exists()).toBe(false)
+  })
+
+  it('shows a verified video link by its recipient count, like any other', async () => {
+    listTenant.mockResolvedValue({
+      links: [row({ kind: 3, access_mode: 'verified', recipient_count: 2 })], truncated: false,
+    })
+    const w = mountView()
+    await flushPromises()
+    expect(cells(w)[3].text()).toBe('2')
+  })
+
+  it('labels a video link "Video", not "File"', async () => {
+    listTenant.mockResolvedValue({ links: [row({ kind: 3, access_mode: 'open' })], truncated: false })
+    const w = mountView()
+    await flushPromises()
+    expect(cells(w)[1].text()).toBe('Video')
+  })
+
+  it('deep-links a video link to its file, not to a folder', async () => {
+    listTenant.mockResolvedValue({ links: [row({ kind: 3, access_mode: 'open' })], truncated: false })
+    const w = mountView()
+    await flushPromises()
+    expect(w.findComponent({ name: 'RouterLink' }).props('to'))
+      .toEqual({ path: '/files', query: { file: 'res-1' } })
+  })
+
+  it('ignores access_mode on a non-video link', async () => {
+    // Every link carries access_mode (default "verified"); only a video link
+    // can be opened without an allowlist.
+    listTenant.mockResolvedValue({
+      links: [row({ kind: 2, access_mode: 'open', recipient_count: 3 })], truncated: false,
+    })
+    const w = mountView()
+    await flushPromises()
+    expect(cells(w)[3].text()).toBe('3')
+  })
+})
