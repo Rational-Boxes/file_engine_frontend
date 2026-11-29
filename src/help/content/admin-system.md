@@ -97,6 +97,14 @@ their changes. The page says *Someone else saved this set since you opened it.
 Reload to see their changes.* and keeps your edits on screen. Select the set again
 to load their version, then make your changes again.
 
+> **Renaming a classification breaks the folders that use it.** Folder actions
+> refer to a classification by its name. Renaming one (or removing it and adding
+> it back under another name) stops it matching every **Sort automatically**
+> route and every **Extract values** "prompt set per classification" row that uses
+> the old name. Nothing reports an error: files are simply left unsorted, or
+> nothing is extracted. After a rename, open each of those folder actions and
+> choose the new name. Renaming the *set* itself is safe.
+
 ## Prompt sets
 
 A prompt set lists the values to pull out of a kind of document, such as a fire
