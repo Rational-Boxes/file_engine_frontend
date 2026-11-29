@@ -100,6 +100,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { auditService, type AuditRow, type ChainResult } from '@/services/auditService'
 import { useAuthStore } from '@/stores/auth'
 import { errorMessage } from '@/services/apiClient'
+import { localToIso } from '@/utils/auditTime'
 
 const props = withDefaults(defineProps<{ initialActor?: string }>(), { initialActor: '' })
 
@@ -133,9 +134,19 @@ function wrap(fn: () => Promise<void>) {
   }
 }
 
+// The filters as the API takes them. The time inputs hold the browser's local,
+// zone-less value; the API gets UTC instants, `to` inclusive of its minute (S8).
+function filterParams() {
+  return {
+    tenant: auth.tenant ?? '', ...auditFilters,
+    from: localToIso(auditFilters.from),
+    to: localToIso(auditFilters.to, true),
+  }
+}
+
 const loadAudit = wrap(async () => {
   const res = await auditService.query({
-    tenant: auth.tenant ?? '', ...auditFilters,
+    ...filterParams(),
     page: auditPage.value, page_size: auditPageSize.value,
   })
   auditRows.value = res.rows
@@ -169,7 +180,7 @@ function selectRow(r: AuditRow) {
   selectedRow.value = selectedRow.value?.seq === r.seq ? null : r
 }
 const exportAudit = wrap(async () => {
-  const blob = await auditService.exportNdjson({ tenant: auth.tenant ?? '', ...auditFilters })
+  const blob = await auditService.exportNdjson(filterParams())
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
