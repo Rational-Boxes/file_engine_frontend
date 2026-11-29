@@ -189,7 +189,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import NodeBrowser from '@/components/NodeBrowser.vue'
-import { folderActionsService } from '@/services/folderActionsService'
+import { folderActionsService, isRevisionConflict } from '@/services/folderActionsService'
 import { useAuthStore } from '@/stores/auth'
 import { errorMessage } from '@/services/apiClient'
 import type {
@@ -263,22 +263,28 @@ async function loadSets() {
   }
 }
 
-const selectSet = (id: string) => wrap(async () => {
-  selectedId.value = id
-  draft.value = null
-  saveNotice.value = ''
-  testResult.value = null
-  const full = await folderActionsService.getClassifierSet(id)
-  // Deep clone so edits don't mutate anything shared, and ensure arrays exist.
-  draft.value = {
+// Deep clone so edits don't mutate anything shared, and ensure arrays exist. The
+// revision is kept so Save can tell the server which version these edits are on.
+function toDraft(full: ClassifierSetFull): ClassifierSetFull {
+  return {
     id: full.id,
     name: full.name,
+    managed_by: full.managed_by ?? null,
+    revision: full.revision,
     classifiers: (full.classifiers || []).map((c) => ({
       id: c.id,
       name: c.name,
       terms: (c.terms || []).map((t) => ({ ...t })),
     })),
   }
+}
+
+const selectSet = (id: string) => wrap(async () => {
+  selectedId.value = id
+  draft.value = null
+  saveNotice.value = ''
+  testResult.value = null
+  draft.value = toDraft(await folderActionsService.getClassifierSet(id))
 })()
 
 const createSet = wrap(async () => {
@@ -299,33 +305,32 @@ const deleteSet = (s: ClassifierSetSummary) => wrap(async () => {
   await loadSets()
 })()
 
+const CONFLICT_MSG = 'Someone else saved this set since you opened it. Reload to see their changes.'
+
+// Saving keeps the set's id. The loaded revision goes with it; if someone else
+// saved in between, the server refuses (409 revision_conflict) and the user's
+// edits stay in the editor untouched.
 const saveSet = wrap(async () => {
   if (!draft.value || !selectedId.value) return
   saveNotice.value = ''
-  const prevId = selectedId.value
-  const saved = await folderActionsService.updateClassifierSet(prevId, {
-    name: draft.value.name,
-    classifiers: draft.value.classifiers,
-  })
-  await loadSets()
-  // The backend PUT may mint a NEW set id (immutable-version semantics): reselect
-  // whatever id came back and surface it if it changed.
-  if (saved.id && saved.id !== prevId) {
-    saveNotice.value = `Saved as a new version — set id changed to ${saved.id}.`
-  } else {
-    saveNotice.value = 'Saved ✓'
+  let saved: ClassifierSetFull
+  try {
+    saved = await folderActionsService.updateClassifierSet(selectedId.value, {
+      name: draft.value.name,
+      classifiers: draft.value.classifiers,
+      revision: draft.value.revision,
+    })
+  } catch (e) {
+    if (isRevisionConflict(e)) {
+      error.value = CONFLICT_MSG
+      return
+    }
+    throw e
   }
-  selectedId.value = saved.id || prevId
-  draft.value = {
-    id: saved.id,
-    name: saved.name,
-    classifiers: (saved.classifiers || []).map((c) => ({
-      id: c.id,
-      name: c.name,
-      terms: (c.terms || []).map((t) => ({ ...t })),
-    })),
-  }
+  draft.value = toDraft(saved)
+  saveNotice.value = 'Saved ✓'
   testResult.value = null
+  await loadSets()
 })
 
 // --- classification / term editing (local to the draft) ---

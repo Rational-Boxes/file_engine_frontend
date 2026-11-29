@@ -123,6 +123,9 @@ export interface ClassifierSetSummary {
   // Set by the provisioning service (§14a) when an integration owns this config;
   // the editor warns that manual edits may be overwritten on the next sync.
   managed_by?: string | null
+  // Bumped on every save; the editor sends the one it loaded so a stale save is
+  // refused (409 revision_conflict) instead of overwriting someone else's.
+  revision?: number
   created_at?: string
   updated_at?: string
 }
@@ -131,6 +134,7 @@ export interface ClassifierSetFull {
   id: string
   name: string
   managed_by?: string | null
+  revision?: number
   classifiers: Classifier[]
 }
 

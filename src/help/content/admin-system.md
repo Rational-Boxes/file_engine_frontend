@@ -92,11 +92,18 @@ the **saved** set, so save your edits first.
 set marked **managed** was put there by another system, and your edits may be
 overwritten the next time that system updates it.
 
-> **After saving a set, check the folders that use it.** Saving gives the set a
-> new identity (the page says *Saved as a new version — set id changed to …*).
-> Folder actions that were set to use it may not follow it to the new version.
-> Open each one and choose the set again. The folder's **Run log** shows failed
-> runs if one was missed.
+If someone else saved the set after you opened it, **Save** does not overwrite
+their changes. The page says *Someone else saved this set since you opened it.
+Reload to see their changes.* and keeps your edits on screen. Select the set again
+to load their version, then make your changes again.
+
+> **Renaming a classification breaks the folders that use it.** Folder actions
+> refer to a classification by its name. Renaming one (or removing it and adding
+> it back under another name) stops it matching every **Sort automatically**
+> route and every **Extract values** "prompt set per classification" row that uses
+> the old name. Nothing reports an error: files are simply left unsorted, or
+> nothing is extracted. After a rename, open each of those folder actions and
+> choose the new name. Renaming the *set* itself is safe.
 
 ## Prompt sets
 
