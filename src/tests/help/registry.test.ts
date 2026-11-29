@@ -99,3 +99,42 @@ describe('help registry', () => {
     }
   })
 })
+
+describe('admin-security help: auto_disable (Phase 2 S5)', () => {
+  const responses = () => {
+    const body = getTopic('admin-security')!.body
+    const start = body.indexOf('### Responses')
+    const end = body.indexOf('\n## ', start)
+    return body.slice(start, end)
+  }
+
+  it('no longer says auto_disable does nothing', () => {
+    expect(responses()).not.toMatch(/do not rely on it yet/i)
+    expect(responses()).not.toMatch(/not actually changed/i)
+  })
+
+  it('says what it does', () => {
+    const r = responses()
+    expect(r).toMatch(/removes the person from this workspace/i)
+    expect(r).toMatch(/sessions everywhere/i)
+    expect(r).toMatch(/WebDAV/)
+    expect(r).toMatch(/MCP/)
+    expect(r).toMatch(/API keys/i)
+  })
+
+  it('says how to undo it, and where the removed roles are listed', () => {
+    const r = responses()
+    expect(r).toMatch(/re-invite/i)
+    expect(r).toMatch(/re-grant/i)
+    expect(r).toMatch(/roles removed/i)
+  })
+
+  it('states the constraints and the outcomes an incident can show', () => {
+    const r = responses()
+    expect(r).toMatch(/group by.*actor/i)
+    expect(r).toMatch(/failed sign-ins/i)
+    for (const words of ['Removed from workspace', 'Not removed (refused', 'Would remove (dry run)']) {
+      expect(r).toContain(words)
+    }
+  })
+})

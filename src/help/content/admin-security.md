@@ -173,11 +173,36 @@ switch it off instead.
 
 - **flag** — records an incident.
 - **alert** — records an incident marked as an alert.
-- **auto_disable** — is meant to switch off the account involved. **Do not rely
-  on it yet:** in this version the incident is recorded as *disabled*, but the
-  account is not actually changed. If an incident calls for it, open the person in
-  **Tenant administration** and choose **Remove from workspace**
-  ([managing users & access](#admin-users)).
+- **auto_disable** — removes the person from this workspace. It is offered only
+  on deployments that enforce it. When it fires it:
+  - takes away **every role** they hold here, as **Remove from workspace** does
+    ([managing users & access](#admin-users));
+  - ends their **sessions everywhere** within seconds — every signed-in browser,
+    app and refresh token for this workspace stops working;
+  - revokes their **WebDAV, MCP and API keys** for this workspace.
+
+  It does not delete their account or touch any other workspace they belong to.
+
+  A rule can only use auto_disable when **group by** is *actor* (so the person
+  removed is the one the rule counted). It cannot be used on failed sign-ins
+  (category *auth* with outcome *denied* or *any*): the person counted there is
+  the one being attacked, and removing them would hand an attacker a way to lock
+  anyone out. Try the rule with **dry-run** first.
+
+  The incident's **action** says what happened:
+  - *Removed from workspace* — done. The **roles removed** are listed under it.
+  - *Not removed (refused: …)* — the system refused: *last_administrator* (they
+    are the workspace's only administrator) or *service_principal* (a service
+    account, which is never removed this way).
+  - *Not removed (the removal failed)* — the request did not complete. Remove
+    them by hand if the incident calls for it.
+  - *Not removed (auto_disable is not enforced on this deployment)* — nothing
+    was changed. An auto_disable rule shows **not enforced** in the list.
+  - *Would remove (dry run)* — what would have happened; nothing was changed.
+
+  **To undo it:** re-invite the person (**Invite a user**), then re-grant the
+  roles listed as *roles removed* on the incident. They sign in again and make
+  new WebDAV, MCP or API keys; the old ones stay revoked.
 
 The built-in rules only flag or alert.
 

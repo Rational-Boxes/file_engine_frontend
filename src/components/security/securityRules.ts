@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import type { SecurityRule } from '@/services/securityService'
+import type { Incident, SecurityRule } from '@/services/securityService'
 
 /** The optional match fields. "any" is null; the empty string is NOT "any" to
  *  the server: a '' action or outcome matches nothing, and a '' then-action
@@ -60,5 +60,53 @@ export function normaliseRule(input: SecurityRule): { rule: SecurityRule; errors
       ;(rule as unknown as Record<string, unknown>)[k] = n
     }
   }
+  errors.push(...autoDisableProblems(rule))
   return { rule, errors }
+}
+
+/** The constraints audit_service enforces on auto_disable (Phase 2 S5 §3),
+ *  shown before the server refuses. auto_disable removes the incident's
+ *  group key from this workspace, so that must be a person; and an auth rule
+ *  counting denials is refused because there the "actor" is the account
+ *  being guessed at — the victim. */
+export function autoDisableProblems(rule: SecurityRule): string[] {
+  if (rule.response !== 'auto_disable') return []
+  const out: string[] = []
+  if (rule.group_by !== 'actor') out.push('auto_disable needs group by = actor')
+  if (rule.scope && rule.scope !== 'tenant') out.push('auto_disable needs scope = tenant')
+  if (rule.category === 'auth' && (rule.outcome === null || rule.outcome === undefined || rule.outcome === 'denied')) {
+    out.push('auto_disable cannot be used on failed sign-ins (category auth, outcome denied or any): the person counted there is the one being attacked')
+  }
+  return out
+}
+
+/** An incident's action, in words. */
+export function incidentOutcome(inc: Pick<Incident, 'action_taken' | 'detail'>): string {
+  const d = (inc.detail ?? {}) as Record<string, unknown>
+  switch (inc.action_taken) {
+    case 'disabled':
+      return d.reason === 'not_a_member' ? 'Removed from workspace (was already not a member)' : 'Removed from workspace'
+    case 'disable_refused':
+      return `Not removed (refused: ${String(d.refusal || 'unknown')})`
+    case 'disable_failed':
+      return 'Not removed (the removal failed)'
+    case 'disable_unavailable':
+      return 'Not removed (auto_disable is not enforced on this deployment)'
+    case 'disable_pending':
+      return 'Removal in progress'
+    case 'would_disable':
+      return 'Would remove (dry run)'
+    case 'flagged':
+      return 'Flagged'
+    case 'alerted':
+      return 'Alerted'
+    default:
+      return inc.action_taken
+  }
+}
+
+/** The roles an auto_disable removed, if any (what to re-grant to undo it). */
+export function removedRoles(inc: Pick<Incident, 'detail'>): string[] {
+  const r = (inc.detail ?? {} as Record<string, unknown>).removed_roles
+  return Array.isArray(r) ? r.map(String) : []
 }
