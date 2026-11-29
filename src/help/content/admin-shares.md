@@ -51,19 +51,25 @@ treat the list as complete.
 
 ## Reading the list
 
-Links are ordered by risk: links on folders near the top of the tree come
-first, then links that more outside addresses can use, then links with more
-uses left.
+Links are ordered by risk, most exposed first. Video links that anyone with
+the URL can watch come first, then video links that take any typed email
+address, then everything else: links on folders near the top of the tree,
+then links that more outside addresses can use, then links with more uses
+left.
 
 - **Resource** — the end of the item's path *at share time*. Hover to see the
   full path. Clicking it opens the item in the ordinary file browser, where
   your own permissions apply: this page never shows you file contents you
   could not otherwise open.
-- **Kind** — **File**, **Folder**, or **Drop box** (people send files in).
+- **Kind** — **File**, **Folder**, **Drop box** (people send files in), or
+  **Video** (a [video link](#media-links)). A video link's resource opens as
+  the video file.
 - **Creator** — who made the link.
-- **Recipients** — how many outside addresses are currently on it. A video link
-  set to **Anyone with the link** has no named addresses, so it shows 0 even
-  though anyone holding the URL can watch.
+- **Recipients** — how many outside addresses are currently on it. For a video
+  link that does not check addresses it says who can get in instead:
+  **Anyone with the link** (shown in red: anyone holding the URL can watch), or
+  **Anyone with an email** (any address typed in is accepted, unchecked),
+  with the number of addresses the creator expected, if any.
 - **Status** — *active*, *expired*, *revoked*, *exhausted* (used up), or
   *blocked* (locked after too many wrong codes; it unlocks by itself).
 - **Expires** — time left, or *never* for a **No expiry** link.

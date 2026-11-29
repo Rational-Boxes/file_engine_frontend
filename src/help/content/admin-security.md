@@ -34,7 +34,9 @@ Grants, removals of access and permanent deletions are recorded in the same step
 as the change itself, so they cannot happen without an entry.
 
 **Looking at the log is recorded too.** Each search, export and rule change
-appears as an *admin* entry under your name.
+appears as an *admin* entry under your name. Watching the **Events** tab is
+recorded as well, but as one entry rather than one per refresh (see **Events**
+below).
 
 File and folder **names** are deliberately not kept in the log, only their
 identifiers. That way a name never outlives the file it belonged to.
@@ -52,7 +54,9 @@ Fill in any of the boxes, then choose **Search** (or press Enter):
 - **any category** / **any outcome** — pick one from the list.
 - **action** — the action's name, such as `login_failure` or `share_link_revoke`.
 - **target uid** — the identifier of the file, folder, role or person acted on.
-- **from** / **to** — a time range.
+- **from** / **to** — a time range, in your own time zone. **to** includes the
+  whole minute you pick: a range ending at 10:30 includes entries up to
+  10:30:59.
 
 The text boxes must match exactly. Part of a name, or a different spelling,
 finds nothing. When unsure of the exact form, open an entry that has it and copy
@@ -127,28 +131,39 @@ Choose **New rule**, or **Edit** on an existing one. The form asks for:
 
 - **id** and **description** — a short name, and what the rule is for.
 - **category**, **action**, **outcome** — which entries count, as on the Audit
-  tab.
+  tab. Leave **action** empty, or **outcome** on *any*, to count every action or
+  outcome in the category.
 - **group by** — what to count per: each **actor**, each **source_addr** (each
   address), or the whole **tenant**.
 - **window (s)** and **threshold** — how many matches, within how many seconds,
-  set it off.
+  set it off. Both must be whole numbers of at least 1; the form will not save
+  or validate a rule with either left empty.
 - **then action** — optional. It turns the rule into a sequence: the rule fires
   only when this action follows the threshold being reached. The built-in
-  "failures then a success" rule works this way.
+  "failures then a success" rule works this way. Leave it empty for an ordinary
+  counting rule.
 - **severity** — *info*, *warn*, *serious* or *critical*.
 - **response** — what happens when it fires (see below).
 - **dry-run** — record what *would* happen without doing it.
 
 **Raw DSL** shows the same rule as text, for settings the form does not offer.
 
+A rule saved from the form with a field left on *any* used to be stored in a way
+that never matched, so it never fired. Such rules are now repaired and work as
+written, which means they may start raising incidents they would always have
+raised.
+
 Once a rule fires, it stays quiet for that same person or address for a few
 minutes (five by default), so one attack produces one incident rather than
 hundreds.
 
-**Always choose Validate against history before saving.** It replays up to
-5,000 matching past entries through the rule and tells you how often it
-*would have fired*. A count of 0 on activity you know happened means the rule
-will not catch it. A very large count means it will bury you in incidents.
+**Always choose Validate against history before saving.** It replays the most
+recent entries (up to 5,000), in time order, through the rule and tells you how
+often it *would have fired*. A sequence rule is replayed with both of its
+steps, so "failures then a success" is counted properly. A count of 0 on
+activity you know happened means the rule will not catch it. A very large count
+means it will bury you in incidents. It checks exactly the rule you are about to
+save.
 
 **Delete** removes a rule you added. If you changed a built-in rule, deleting it
 puts the original back. A built-in rule you never changed cannot be deleted;
@@ -173,8 +188,12 @@ every five seconds. It is useful while you are watching something happen, such
 as a sign-in problem a colleague is reporting. Choose **Pause** to hold the list
 still, and **Resume** to carry on.
 
-This page reads the log every five seconds, and those reads are recorded too.
-They are left out of this feed, but they still appear on the **Audit** tab.
+This page reads the log every five seconds. Those reads are recorded, but not
+one by one: the first is recorded as usual, and the refreshes in the following
+ten minutes are combined into a single *audit_read* entry that says how many
+there were. Entries for reading the log are left out of this feed, so it shows
+other activity rather than its own; they still appear on the **Audit** tab.
+Searches and exports are always recorded individually.
 
 ## How far back you can look
 

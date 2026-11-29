@@ -70,6 +70,12 @@ Either way, they appear on the roster straight away.
 If an invitation expired or went astray, open the person and choose **Re-send
 invite email**. That sends a fresh **Set your password** link.
 
+It works only for someone in this workspace who has **not set a password
+yet**. If they already have one, nothing is sent and the page says so: ask them
+to use **Forgot password?** on the sign-in page, which emails the reset link to
+them directly. Re-sends are also limited: if you try again too soon after the
+last one, the page asks you to wait and try later.
+
 ## The roster
 
 The **Users** tab lists everyone who has access to the workspace, with their
