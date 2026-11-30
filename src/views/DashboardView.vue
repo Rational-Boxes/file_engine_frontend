@@ -122,29 +122,11 @@ import { useCapabilities } from '@/composables/useCapabilities'
 import { truncateMiddle } from '@/utils/format'
 import { fileIcon } from '@/utils/fileKind'
 import type { Notification } from '@/services/discussionService'
+import { notificationKindLabel } from '@/services/notificationKinds'
 
 const d = useDiscussionStore()
 const { features } = useCapabilities()
 
-const KIND_LABELS: Record<string, string> = {
-  mention: '@ mention',
-  reply: 'Reply',
-  review_requested: 'Review requested',
-  review_acknowledged: 'Review acknowledged',
-  review_completed: 'Review completed',
-  thread_resolved: 'Thread resolved',
-  review_approved: 'Review approved',
-  review_rejected: 'Review rejected',
-  share_drop_received: 'File dropped',
-  share_link_dead: '⚠ Link stopped working',
-  share_otp_send_failed: '⚠ Code could not be sent',
-  share_first_redemption: 'Link opened',
-  // Media links: the creator learns the recipient opened and watched the video.
-  share_media_opened: '▶ Video opened',
-  share_media_completed: '✓ Video watched',
-  share_media_popular: '⚠ Video very popular',
-  share_media_parked: '⚠ Video paused — too popular',
-}
 
 // Fixed order, so the feed does not reshuffle as items arrive. An unrecognised
 // source sorts last under its own raw name rather than disappearing.
@@ -155,9 +137,7 @@ const SOURCE_LABELS: Record<string, string> = {
 function sourceLabel(source: string): string {
   return SOURCE_LABELS[source] ?? source
 }
-function kindLabel(kind: string): string {
-  return KIND_LABELS[kind] ?? kind
-}
+const kindLabel = notificationKindLabel
 
 const divisions = computed(() => {
   const groups = new Map<string, Notification[]>()
