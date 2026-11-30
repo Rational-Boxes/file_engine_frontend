@@ -16,11 +16,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 
-const { storageUsage, triggerSync } = vi.hoisted(() => ({
-  storageUsage: vi.fn(),
-  triggerSync: vi.fn(),
-}))
-vi.mock('@/services/adminService', () => ({ adminService: { storageUsage, triggerSync } }))
+const { storageUsage } = vi.hoisted(() => ({ storageUsage: vi.fn() }))
+vi.mock('@/services/adminService', () => ({ adminService: { storageUsage } }))
 vi.mock('@/services/apiClient', () => ({ errorMessage: (e: unknown) => String(e) }))
 
 // Who is looking, what the deployment offers, and the address bar.
@@ -52,30 +49,39 @@ describe('AdminOpsView', () => {
     caps.chat = true
     route.query = {}
     storageUsage.mockResolvedValue({
-      totalSpace: 1024 * 1024,
-      usedSpace: 512 * 1024,
-      availableSpace: 512 * 1024,
-      usagePercentage: 50,
+      active: { bytes: 3 * 1024 * 1024, files: 12, versions: 30 },
+      deleted: { bytes: 1024 * 1024, files: 4, versions: 5 },
+      renditions: { bytes: 512 * 1024, files: 9, versions: 9 },
+      measuredAt: 1796000000,
     })
-    triggerSync.mockResolvedValue(undefined)
   })
 
-  it('loads and renders storage usage', async () => {
+  it('shows the workspace\'s own content by class (F4)', async () => {
     const w = mountView()
     await flushPromises()
     expect(storageUsage).toHaveBeenCalled()
-    expect(w.text()).toContain('50%')
-    expect(w.find('.bar-fill').attributes('style')).toContain('width: 50%')
+    const rows = w.findAll('.stats .row').map((r) => r.text())
+    expect(rows[0]).toContain('Active')
+    expect(rows[0]).toContain('3.0 MB')
+    expect(rows[0]).toContain('12 files')
+    expect(rows[1]).toContain('In the bin')
+    expect(rows[1]).toContain('1.0 MB')
+    expect(rows[2]).toContain('Previews & renditions')
+    expect(w.find('.stats .total').text()).toContain('4.5 MB')
   })
 
-  it('triggers a sync and shows confirmation', async () => {
+  it('no longer shows host-disk figures: no Available, no percentage bar', async () => {
     const w = mountView()
     await flushPromises()
-    const syncBtn = w.findAll('button').find((b) => b.text().includes('Trigger sync'))!
-    await syncBtn.trigger('click')
+    expect(w.text()).not.toContain('Available')
+    expect(w.find('.bar-fill').exists()).toBe(false)
+  })
+
+  it('has no Trigger sync button (F3)', async () => {
+    const w = mountView()
     await flushPromises()
-    expect(triggerSync).toHaveBeenCalled()
-    expect(w.text()).toContain('Sync triggered.')
+    expect(w.findAll('button').some((b) => b.text().includes('sync'))).toBe(false)
+    expect(w.text()).not.toContain('Object store sync')
   })
 
   it('surfaces an error when storage fails to load', async () => {
@@ -90,7 +96,7 @@ describe('AdminOpsView', () => {
   it('an administrator sees every tab, Prompt sets included', async () => {
     const w = mountView()
     await flushPromises()
-    expect(tabLabels(w)).toEqual(['Storage & sync', 'Integrations', 'Embedding',
+    expect(tabLabels(w)).toEqual(['Storage', 'Integrations', 'Embedding',
       'Classifier sets', 'Prompt sets', 'Email templates'])
     expect(storageUsage).toHaveBeenCalled()
   })

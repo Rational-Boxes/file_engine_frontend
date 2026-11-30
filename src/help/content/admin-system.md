@@ -2,7 +2,7 @@
 id: admin-system
 title: The System page
 category: Administration
-keywords: [system, system configuration, admin, administrator, tenant admin, storage, sync, integrations, mcp, tools, embedding, classifier set, sorter, prompt set, email templates, invitation, access granted, sign-in code, share link code, notification template, placeholders]
+keywords: [system, system configuration, admin, administrator, tenant admin, storage, storage used, bin, previews, integrations, mcp, tools, embedding, classifier set, sorter, prompt set, email templates, invitation, access granted, sign-in code, share link code, notification template, placeholders]
 order: 4
 related: [folder-actions, prompt-sets, ai-research, account-security, share-links]
 ---
@@ -18,16 +18,26 @@ who are not administrators see only **Prompt sets**. Prompt sets also needs the
 AI chat to be set up on your deployment; without it, that tab is not offered to
 anyone. Everyone else does not see **System** at all.
 
-## Storage & sync
+## Storage
 
-**Storage usage** shows **Used**, **Available** and **Total** space, with
-**Refresh** to update it. These figures are for the disk on the server that
-holds the cached files, which every workspace on that server shares. They are
-not your workspace's own total.
+**Storage used by this workspace** shows how much your workspace holds, in
+three parts:
 
-**Object store sync** has a **Trigger sync** button. At present the server
-accepts the request and reports **Sync triggered.** without starting any extra
-work, so you never need to press it.
+- **Active**: your files as they are now, with every earlier version.
+- **In the bin**: deleted files, including everything inside a deleted folder.
+  These can still be restored, so they still take space.
+- **Previews & renditions**: the previews, page images and markup FileEngine
+  makes from your files.
+
+Each part gives the size, the number of files and the number of versions, and
+**Total** adds them up. Every version counts at its full size, the same way your
+usage is measured for billing. The figures are measured every few minutes; the
+line under them says when they were last measured, and **Refresh** fetches the
+latest measurement. There is no "available" figure, because workspaces have no
+fixed limit.
+
+Copying files between the server and the object store happens on its own, so
+there is nothing to start by hand.
 
 ## Integrations
 

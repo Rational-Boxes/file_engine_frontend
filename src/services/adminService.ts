@@ -15,34 +15,46 @@
 
 import apiClient from '@/services/apiClient'
 
-// Admin / ops over the bridge: storage usage and object-store sync. Both require
-// admin on the bridge/core.
+// The workspace's own stored content (F4), tenant administrators only. Logical
+// bytes of every version, as the deployment's usage accounting counts them, so
+// this page and the bill agree. Workspaces have no quota, so there is no
+// "available" figure. (This used to show the server's cache disk, which every
+// workspace shares. The "Trigger sync" call is gone too: the server never acted
+// on it, F3.)
+export interface StorageClass {
+  bytes: number
+  files: number
+  versions: number
+}
+
 export interface StorageUsage {
-  totalSpace: number
-  usedSpace: number
-  availableSpace: number
-  usagePercentage: number
+  active: StorageClass
+  deleted: StorageClass
+  renditions: StorageClass
+  measuredAt: number
 }
 
 interface RawStorage {
-  total_space: number
-  used_space: number
-  available_space: number
-  usage_percentage: number
+  active?: Partial<StorageClass>
+  deleted?: Partial<StorageClass>
+  renditions?: Partial<StorageClass>
+  measured_at?: number
 }
+
+const cls = (c?: Partial<StorageClass>): StorageClass => ({
+  bytes: c?.bytes ?? 0,
+  files: c?.files ?? 0,
+  versions: c?.versions ?? 0,
+})
 
 export const adminService = {
   async storageUsage(): Promise<StorageUsage> {
     const { data } = await apiClient.get<RawStorage>('/v1/storage')
     return {
-      totalSpace: data?.total_space ?? 0,
-      usedSpace: data?.used_space ?? 0,
-      availableSpace: data?.available_space ?? 0,
-      usagePercentage: data?.usage_percentage ?? 0,
+      active: cls(data?.active),
+      deleted: cls(data?.deleted),
+      renditions: cls(data?.renditions),
+      measuredAt: data?.measured_at ?? 0,
     }
-  },
-
-  async triggerSync(): Promise<void> {
-    await apiClient.post('/v1/sync')
   },
 }
