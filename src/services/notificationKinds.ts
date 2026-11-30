@@ -29,6 +29,7 @@ export const NOTIFICATION_KIND_LABELS: Record<string, string> = {
   thread_resolved: 'Thread resolved',
   review_approved: 'Review approved',
   review_rejected: 'Review rejected',
+  review_changes_requested: 'Changes requested',
   share_drop_received: 'File dropped',
   share_link_dead: '⚠ Link stopped working',
   share_otp_send_failed: '⚠ Code could not be sent',

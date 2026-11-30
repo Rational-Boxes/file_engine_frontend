@@ -20,12 +20,12 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
-const { attention, activity, listReviews, inbox } = vi.hoisted(() => ({
-  attention: vi.fn(), activity: vi.fn(), listReviews: vi.fn(), inbox: vi.fn(),
+const { attention, activity, listReviews, listReviewsPage, inbox } = vi.hoisted(() => ({
+  attention: vi.fn(), activity: vi.fn(), listReviews: vi.fn(), listReviewsPage: vi.fn(), inbox: vi.fn(),
 }))
 vi.mock('@/services/discussionService', async () => {
   const actual = await vi.importActual<object>('@/services/discussionService')
-  const svc = { attention, activity, listReviews, markSeen: vi.fn() }
+  const svc = { attention, activity, listReviews, listReviewsPage, markSeen: vi.fn() }
   return { ...actual, discussionService: svc, default: svc }
 })
 vi.mock('@/services/shareService', async () => {
@@ -55,7 +55,8 @@ const refreshButton = (w: ReturnType<typeof mountDash>) =>
 
 beforeEach(() => {
   vi.useFakeTimers()
-  for (const f of [attention, activity, listReviews, inbox]) f.mockReset()
+  for (const f of [attention, activity, listReviews, listReviewsPage, inbox]) f.mockReset()
+  listReviewsPage.mockResolvedValue({ reviews: [], truncated: false })
   attention.mockResolvedValue([])
   activity.mockResolvedValue([])
   listReviews.mockResolvedValue([])
@@ -67,7 +68,8 @@ describe('Dashboard Refresh (F10)', () => {
   it('loads Reviews and Sharing once when it opens', async () => {
     const w = mountDash()
     await flushPromises()
-    expect(listReviews).toHaveBeenCalledTimes(2)      // as reviewer + as requester
+    expect(listReviews).toHaveBeenCalledTimes(1)      // as reviewer
+    expect(listReviewsPage).toHaveBeenCalledTimes(1)  // as requester
     expect(inbox).toHaveBeenCalledTimes(1)
     w.unmount()
   })
@@ -77,7 +79,8 @@ describe('Dashboard Refresh (F10)', () => {
     await flushPromises()
     await refreshButton(w).trigger('click')
     await flushPromises()
-    expect(listReviews).toHaveBeenCalledTimes(4)
+    expect(listReviews).toHaveBeenCalledTimes(2)
+    expect(listReviewsPage).toHaveBeenCalledTimes(2)
     expect(inbox).toHaveBeenCalledTimes(2)
     w.unmount()
   })
@@ -87,7 +90,7 @@ describe('Dashboard Refresh (F10)', () => {
     await flushPromises()
     await vi.advanceTimersByTimeAsync(30_000)
     await flushPromises()
-    expect(listReviews).toHaveBeenCalledTimes(4)
+    expect(listReviews).toHaveBeenCalledTimes(2)
     expect(inbox).toHaveBeenCalledTimes(1)
     w.unmount()
   })

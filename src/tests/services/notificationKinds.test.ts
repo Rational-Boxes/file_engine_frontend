@@ -28,7 +28,8 @@ function discussionKinds(): string[] {
   const src = readFileSync(SOURCE, 'utf8')
   const m = src.match(/^KINDS = \(([\s\S]*?)\)\s*$/m)
   if (!m) throw new Error('KINDS tuple not found in notifications.py')
-  return [...m[1].matchAll(/"([a-z_]+)"/g)].map((x) => x[1])
+  const code = m[1].split('\n').map((l) => l.replace(/#.*$/, '')).join('\n')   // drop comments
+  return [...code.matchAll(/"([a-z_]+)"/g)].map((x) => x[1])
 }
 
 describe('notification kind labels', () => {

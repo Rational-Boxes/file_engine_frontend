@@ -201,6 +201,11 @@ export interface FlagCounts {
   reviews: number
 }
 
+export interface ReviewListBounds {
+  limit?: number
+  finishedWithinDays?: number
+}
+
 export interface ReviewRequest {
   id: string
   fileUid: string
@@ -424,9 +429,22 @@ export const discussionService = {
     return (data?.reviews ?? []).map(toReview)
   },
 
-  async listReviews(role: 'requester' | 'reviewer' | 'both' = 'both', status?: string): Promise<ReviewRequest[]> {
-    const { data } = await discussionClient.get('/reviews', { params: { role, status } })
-    return (data?.reviews ?? []).map(toReview)
+  // Newest first. The server bounds the list (F12): by default 50 rows and
+  // finished reviews from the last 14 days; `finishedWithinDays: 0` is open only.
+  async listReviews(role: 'requester' | 'reviewer' | 'both' = 'both', status?: string,
+                    opts: ReviewListBounds = {}): Promise<ReviewRequest[]> {
+    return (await this.listReviewsPage(role, opts, status)).reviews
+  },
+
+  /** As listReviews, saying whether the server stopped at the limit. */
+  async listReviewsPage(role: 'requester' | 'reviewer' | 'both' = 'both',
+                        opts: ReviewListBounds = {}, status?: string):
+      Promise<{ reviews: ReviewRequest[]; truncated: boolean }> {
+    const params: Record<string, unknown> = { role, status }
+    if (opts.limit !== undefined) params.limit = opts.limit
+    if (opts.finishedWithinDays !== undefined) params.finished_within_days = opts.finishedWithinDays
+    const { data } = await discussionClient.get('/reviews', { params })
+    return { reviews: (data?.reviews ?? []).map(toReview), truncated: !!data?.truncated }
   },
 
   // The full review record for one file — every request raised on it (any
