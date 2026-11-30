@@ -79,6 +79,7 @@
 </template>
 
 <script setup lang="ts">
+import { shareStatusLabel } from '@/services/shareStatus'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { shareService, ShareKind, type InboxShareLink, type SharingInbox } from '@/services/shareService'
@@ -112,10 +113,7 @@ function audienceLabel(l: InboxShareLink): string {
 
 function statusWord(l: InboxShareLink): string {
   if (isMedia(l) && l.media_state === 'pending_media' && l.status === 'active') return 'Preparing'
-  return l.status === 'not_working' ? 'Not working'
-    : l.status === 'blocked' ? 'Locked out'
-    : l.status === 'exhausted' ? 'Used up'
-    : 'Active'
+  return shareStatusLabel(l.status)
 }
 
 function usesLabel(l: InboxShareLink): string {

@@ -65,8 +65,8 @@ list of what you currently have open. It appears only when there is something to
 show, so most people never see it.
 
 - **Needs attention** — links that cannot be used right now, with the reason:
-  usually that you have lost access to the item, or someone has been locked out
-  after too many wrong codes.
+  usually that you have lost access to the item (**Not working**), or the link is
+  **Locked** after too many wrong codes.
 - **Drop boxes** — your open drop boxes, with how many files have arrived and how
   many senders there are.
 - **Active links** — everything else that is still open, with its status, how many

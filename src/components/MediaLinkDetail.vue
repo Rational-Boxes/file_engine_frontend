@@ -175,6 +175,7 @@
 </template>
 
 <script setup lang="ts">
+import { shareStatusLabel } from '@/services/shareStatus'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import CoverageBar from '@/components/CoverageBar.vue'
 import {
@@ -201,7 +202,7 @@ const verified = computed(() => props.link.access_mode === 'verified')
 const gated = computed(() => verified.value || props.link.access_mode === 'claimed')
 const canWiden = computed(() => canWidenLink(props.link.status))
 const deadLabel = computed(() => (
-  props.link.status === 'exhausted' ? 'used up' : props.link.status ?? 'no longer live'))
+  props.link.status ? shareStatusLabel(props.link.status).toLowerCase() : 'no longer live'))
 
 /** A media session consumes no use, so there is no "Used" rung here — who
  *  actually watched is the audience below. A claimed link sends no code, so it

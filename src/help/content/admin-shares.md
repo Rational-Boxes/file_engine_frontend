@@ -43,7 +43,7 @@ not expired. That includes links that are locked or used up, because those can
 still matter. Expired and revoked links are hidden until you ask for them.
 
 The other choices show exactly one state each: **Active**, **Expired**,
-**Revoked**, **Used up**, **Locked out**, or **Everything**.
+**Revoked**, **Used up**, **Locked**, or **Everything**.
 
 If more links match than the page can show, it says **Showing the first … —
 there are more**. Narrow the filters until that message goes away before you
@@ -70,8 +70,8 @@ left.
   **Anyone with the link** (shown in red: anyone holding the URL can watch), or
   **Anyone with an email** (any address typed in is accepted, unchecked),
   with the number of addresses the creator expected, if any.
-- **Status** — *active*, *expired*, *revoked*, *exhausted* (used up), or
-  *blocked* (locked after too many wrong codes; it unlocks by itself).
+- **Status** — **Active**, **Expired**, **Revoked**, **Used up**, or
+  **Locked** (too many wrong codes; it unlocks by itself).
 - **Expires** — time left, or *never* for a **No expiry** link.
 - **Uses** — uses so far, out of the limit if there is one.
 - **Last activity** — when someone last opened it.
@@ -82,21 +82,27 @@ that shows *active* here can still be **Not working** on the member's own
 
 ## Revoking one link
 
-Choose **Revoke** on the row, then **Confirm**. The link stops working at once
+Choose **Revoke** on the row, then **Confirm**. Only links that can still let
+someone in have the button: not ones that are revoked, expired or used up. The
+link stops working at once
 for everyone holding it, including anyone part way through a visit or a
 video. Nobody is emailed about it.
 
-The link stays in the list as *revoked*, with its recipients and history, so
+The link stays in the list as **Revoked**, with its recipients and history, so
 the record of who it was sent to is kept.
 
 ## Revoking everything one person shared
 
 When someone leaves, or a working relationship ends, filter by **Creator**. A
-**Revoke all … links from …** button appears. Choose it, then **Yes, revoke**.
+**Revoke all … live links from …** button appears, with the number of live
+links that person has. Choose it, then **Yes, revoke**.
 
 This ends **every live link that person created**, including any the other
-filters are hiding. If it reports that nothing was revoked, their links were
-already closed.
+filters are hiding, and the confirmation says how many of those there are. A
+used-up link that has not expired counts as live and is revoked too. The button
+does not appear when the person has no live links, or while **Status** is set to
+**Revoked** or **Expired**. If it reports that nothing was revoked, their links
+were already closed.
 
 ## What revoking does not do
 

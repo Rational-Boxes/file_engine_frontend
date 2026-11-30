@@ -355,6 +355,7 @@
 </template>
 
 <script setup lang="ts">
+import { shareStatusLabel } from '@/services/shareStatus'
 import HelpIcon from '@/components/HelpIcon.vue'
 import { computed, ref, watch } from 'vue'
 import {
@@ -537,10 +538,8 @@ function kindLabel(k: ShareKindValue): string {
 }
 
 function statusLabel(s: ShareStatus): string {
-  return {
-    active: 'Active', expired: 'Expired', revoked: 'Revoked',
-    exhausted: 'Used up', blocked: 'Blocked', not_working: '⚠ Not working',
-  }[s] ?? s
+  // The one map (F8); the warning sign marks the state the creator must act on.
+  return (s === 'not_working' ? '⚠ ' : '') + shareStatusLabel(s)
 }
 
 function usesLabel(l: ShareLink): string {

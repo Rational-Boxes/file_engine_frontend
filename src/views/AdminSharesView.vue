@@ -75,8 +75,8 @@
             <option value="active">Active</option>
             <option value="expired">Expired</option>
             <option value="revoked">Revoked</option>
-            <option value="exhausted">Used up</option>
-            <option value="blocked">Locked out</option>
+            <option value="exhausted">{{ shareStatusLabel('exhausted') }}</option>
+            <option value="blocked">{{ shareStatusLabel('blocked') }}</option>
             <option value="all">Everything</option>
           </select>
         </label>
@@ -93,13 +93,16 @@
         matching whatever is on screen" is too easy to fire with a half-typed
         filter; the departed-employee case is specifically per-person.
       -->
-      <div v-if="filters.creator && rows.length" class="ash-bulk">
+      <!-- The count is the server's (F7): revoke-all ends every live link of
+           the creator, including any the other filters or the row cap hide. -->
+      <div v-if="showBulk" class="ash-bulk">
         <button class="ash-btn danger" :disabled="loading" @click="askRevokeAll">
-          Revoke all {{ rows.length }} link{{ rows.length === 1 ? '' : 's' }}
-          from {{ filters.creator }}
+          Revoke all {{ liveTotal }} live link{{ liveTotal === 1 ? '' : 's' }} from {{ bulkCreator }}
         </button>
         <span v-if="confirmAll" class="ash-confirm">
-          This ends access for everyone holding those links.
+          This revokes all {{ liveTotal }} live link{{ liveTotal === 1 ? '' : 's' }} {{ bulkCreator }} created<template
+            v-if="hiddenLive">, including {{ hiddenLive }} your filters are hiding</template>.
+          It ends access for everyone holding those links.
           <button class="ash-btn danger" @click="revokeAll">Yes, revoke</button>
           <button class="ash-btn" @click="confirmAll = false">Cancel</button>
         </span>
@@ -160,13 +163,13 @@
               </span>
               <template v-else>{{ r.recipient_count }}</template>
             </td>
-            <td><span class="ash-st" :data-st="r.status">{{ r.status }}</span></td>
+            <td><span class="ash-st" :data-st="r.status">{{ shareStatusLabel(r.status) }}</span></td>
             <td>{{ r.expires_at ? until(r.expires_at) : 'never' }}</td>
             <td>{{ r.max_uses ? `${r.uses_consumed} / ${r.max_uses}` : r.uses_consumed }}</td>
             <td>{{ r.last_activity ? ago(r.last_activity) : '—' }}</td>
             <td>
               <button
-                v-if="r.status !== 'revoked'" class="ash-btn danger"
+                v-if="usable(r)" class="ash-btn danger"
                 @click="revokeOne(r)"
               >
                 {{ confirmUid === r.link_uid ? 'Confirm' : 'Revoke' }}
@@ -204,6 +207,7 @@ import AppNav from '@/components/AppNav.vue'
 import { useCapabilities } from '@/composables/useCapabilities'
 import { ShareKind, shareService, type AdminShareLink } from '@/services/shareService'
 import { errorMessage } from '@/services/apiClient'
+import { shareStatusLabel } from '@/services/shareStatus'
 
 const { features } = useCapabilities()
 const rows = ref<AdminShareLink[]>([])
@@ -215,6 +219,24 @@ const truncated = ref(false)
 const statusChoice = ref('live')
 
 const filters = reactive({ creator: '', recipient: '', subtree: '' })
+// From the server with the last load, for the creator that load filtered by.
+const liveTotal = ref(0)
+const bulkCreator = ref('')
+
+/** Links that can still let someone in: worth a Revoke button. A lockout
+ *  lifts, and "not working" is about the creator's access, so both count. */
+function usable(r: AdminShareLink): boolean {
+  return !['revoked', 'expired', 'exhausted'].includes(r.status)
+}
+
+// Offered only for a creator with live links, and never from the Revoked or
+// Expired views, where every row on screen is already closed.
+const showBulk = computed(() => !!bulkCreator.value && liveTotal.value > 0 &&
+  !['revoked', 'expired'].includes(statusChoice.value))
+// "Live" as the server counts it for revoke-all: not revoked and not expired
+// (a used-up link is still open until it expires, so it is revoked too).
+const hiddenLive = computed(() => Math.max(0, liveTotal.value -
+  rows.value.filter((r) => r.status !== 'revoked' && r.status !== 'expired').length))
 
 const anyFilter = computed(() =>
   !!(filters.creator || filters.recipient || filters.subtree) || statusChoice.value !== 'live')
@@ -288,6 +310,8 @@ async function load() {
     })
     rows.value = res.links
     truncated.value = res.truncated
+    bulkCreator.value = filters.creator.trim()
+    liveTotal.value = bulkCreator.value ? (res.creatorLiveTotal ?? 0) : 0
   } catch (e) {
     error.value = errorMessage(e, 'Could not load the tenant’s share links')
   } finally {
@@ -337,7 +361,7 @@ function askRevokeAll() {
 async function revokeAll() {
   confirmAll.value = false
   try {
-    const n = await shareService.revokeAllFor(filters.creator.trim())
+    const n = await shareService.revokeAllFor(bulkCreator.value)
     // After the reload, not before: load() clears `error` on the way in, so a
     // message set first is wiped and the admin sees a silently unchanged list.
     await load()
