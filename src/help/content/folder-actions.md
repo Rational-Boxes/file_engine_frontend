@@ -57,6 +57,11 @@ it happens, rather than a daily summary. You can name a **role** instead of
 individuals, which reaches everyone in it and keeps working as people join and
 leave.
 
+Only members of this workspace who can open the file are emailed. Anyone else on
+the list, including an address typed in for someone outside the workspace, is
+skipped for that file; the action's run log shows how many were left out. For a
+deleted file, being able to open the folder is enough.
+
 ### Ask for a review
 
 Raises a review request on the file, assigned to the reviewers you choose, as
