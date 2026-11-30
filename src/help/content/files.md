@@ -156,9 +156,15 @@ Everyone else never sees the option.
 
 The item leaves the list straight away. A notice then says either that it **has
 been erased**, or that it is **Erasing** with a number of services *still to
-confirm*. The second one means the file itself is already gone, but other parts
-of the system have not yet confirmed that they have removed their copies, so
-FileEngine does not yet call it erased.
+confirm* (for a folder, how many of its items every service has confirmed). The
+second one means the item itself is already gone, but other parts of the system
+have not yet confirmed that they have removed their copies, so FileEngine does
+not yet call it erased.
+
+The notice checks again every few seconds and changes to **has been erased**
+once everything is confirmed. If that takes longer than about three minutes, it
+stops checking and says the erasure continues in the background. Nothing more
+is needed from you; the remaining services finish on their own.
 
 ## The file details drawer
 

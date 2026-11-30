@@ -132,6 +132,11 @@ export interface Erasure {
   state: 'initiated' | 'complete' | 'failed'
   /** Services that have not yet confirmed destroying their derived copy. */
   awaiting: string[]
+  /**
+   * Every erasure this started, the root's included. Erasing a folder erases
+   * each item in it, and each has its own record to follow (F13).
+   */
+  erasure_ids?: string[]
 }
 
 export interface ErasureAck {
