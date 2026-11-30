@@ -66,7 +66,15 @@ const names = ref<Record<string, string>>({})
 
 const OPEN = new Set(['requested', 'acknowledged'])
 
-async function load() {
+// When this panel last loaded, so a poll tick right after a load is skipped.
+let loadedAt = 0
+
+/** Reload. With `minAgeMs`, only if the last load is at least that old: the
+ *  Dashboard calls this on every refresh tick (F10), including the one that
+ *  fires as it opens, right after this panel's own first load. */
+async function load(minAgeMs = 0) {
+  if (minAgeMs && Date.now() - loadedAt < minAgeMs) return
+  loadedAt = Date.now()
   loading.value = true
   error.value = ''
   try {
@@ -131,7 +139,7 @@ function link(r: ReviewRequest) {
   return { path: `/preview/${r.fileUid}`, query }
 }
 
-onMounted(load)
+onMounted(() => load())
 defineExpose({ load })
 </script>
 

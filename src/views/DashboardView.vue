@@ -20,14 +20,14 @@
   <div class="dash">
     <header class="dash-head">
       <h1>Dashboard <HelpIcon topic="dashboard" label="About your Dashboard" /></h1>
-      <button class="link" :disabled="d.loading" @click="d.refresh()">
+      <button class="link" :disabled="d.loading" @click="refreshAll">
         {{ d.loading ? 'Refreshing…' : 'Refresh' }}
       </button>
     </header>
 
     <p v-if="d.error" class="dash-err">{{ d.error }}</p>
 
-    <ReviewsInbox class="dash-reviews" />
+    <ReviewsInbox ref="reviewsPanel" class="dash-reviews" />
 
     <div class="dash-cols">
       <!-- Left column: what needs you, then what you have open. Both are
@@ -87,7 +87,7 @@
              shares nothing, which is most users. -->
         <!-- The inbox is share_service's; without it there is nothing to
              receive and the panel can only report a failure. -->
-        <SharingInbox v-if="features.sharing" class="dash-sharing" />
+        <SharingInbox v-if="features.sharing" ref="sharingPanel" class="dash-sharing" />
       </div>
 
       <!-- Document activity: new/updated docs the user may see (calm awareness). -->
@@ -113,7 +113,7 @@
 
 <script setup lang="ts">
 import HelpIcon from '@/components/HelpIcon.vue'
-import { computed, onMounted, onBeforeUnmount } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useDiscussionStore } from '@/stores/discussion'
 import AppNav from '@/components/AppNav.vue'
 import ReviewsInbox from '@/components/ReviewsInbox.vue'
@@ -181,6 +181,24 @@ function ago(iso: string): string {
   if (s < 86400) return `${Math.round(s / 3600)}h ago`
   return `${Math.round(s / 86400)}d ago`
 }
+
+// Reviews and Sharing load on their own; they follow every refresh (F10).
+// Refresh forces both. A poll tick reloads Reviews if their last load is more
+// than a few seconds old, and Sharing at most every two minutes (its inbox
+// checks permission per link).
+const reviewsPanel = ref<{ load: (minAgeMs?: number) => Promise<void> } | null>(null)
+const sharingPanel = ref<{ load: (force?: boolean) => Promise<void> } | null>(null)
+let forceNext = false
+function refreshAll() {
+  forceNext = true
+  void d.refresh()
+}
+watch(() => d.refreshCount, () => {
+  const force = forceNext
+  forceNext = false
+  void reviewsPanel.value?.load(force ? 0 : 5_000)
+  void sharingPanel.value?.load(force)
+})
 
 onMounted(() => d.startPolling())
 onBeforeUnmount(() => d.stopPolling())

@@ -146,7 +146,14 @@ function shareTab(l: InboxShareLink) {
     : { path: '/files', query: { folder: l.resource_uid, tab: 'share' } }
 }
 
-onMounted(async () => {
+// The inbox runs a permission check per link, so a poll reloads it at most
+// this often; Refresh reloads it at once (F10).
+const POLL_MIN_MS = 120_000
+let loadedAt = 0
+
+async function load(force = false) {
+  if (!force && loadedAt && Date.now() - loadedAt < POLL_MIN_MS) return
+  loadedAt = Date.now()
   try {
     inbox.value = await shareService.inbox()
   } catch {
@@ -156,7 +163,10 @@ onMounted(async () => {
   } finally {
     loaded.value = true
   }
-})
+}
+
+onMounted(() => load(true))
+defineExpose({ load })
 </script>
 
 <style scoped>

@@ -55,6 +55,9 @@ interface DiscussionState {
   loading: boolean
   error: string | null
   _timer: ReturnType<typeof setInterval> | null
+  // Bumped on every refresh (poll, visibility or Refresh), so the panels that
+  // load on their own (Reviews, Sharing) can follow it (F10).
+  refreshCount: number
   _watching: boolean
 }
 
@@ -65,6 +68,7 @@ export const useDiscussionStore = defineStore('discussion', {
     loading: false,
     error: null,
     _timer: null,
+    refreshCount: 0,
     _watching: false,
   }),
 
@@ -76,6 +80,7 @@ export const useDiscussionStore = defineStore('discussion', {
 
   actions: {
     async refresh() {
+      this.refreshCount += 1
       this.loading = true
       this.error = null
       try {

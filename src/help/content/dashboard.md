@@ -86,6 +86,7 @@ preview. If nothing is listed, it says **Nothing new in your files.**
 
 ## Keeping it up to date
 
-The attention and activity lists refresh by themselves about every 30 seconds
-while the page is open, and straight away when you come back to the tab.
-**Refresh** at the top updates them on demand.
+The attention and activity lists, and **Reviews**, refresh by themselves about
+every 30 seconds while the page is open, and straight away when you come back to
+the tab. **Sharing** refreshes by itself every few minutes, because checking each
+link takes longer. **Refresh** at the top updates everything at once.
