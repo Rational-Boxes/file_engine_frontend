@@ -131,7 +131,8 @@ your attention**:
 
 - **▶ Video opened**: the first time each person opens it. Not raised for
   public links.
-- **✓ Video watched**: someone reached the end.
+- **✓ Video watched**: someone reached the end. Not raised for public links
+  either, where it would arrive for every stranger.
 - **⚠ Video very popular** / **⚠ Video paused — too popular**: far more traffic
   than a video link is for. While it is paused, viewers are told to try again
   later. Consider publishing it on a video platform instead.

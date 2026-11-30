@@ -24,7 +24,7 @@ not have it yet — ask an administrator to add you to the sharing group.
 You also need to be able to read the thing you are sharing. A link can never give
 anyone more access than you have yourself.
 
-## The three shapes
+## What you can share
 
 Open a file or folder's details drawer and choose the **Share** tab:
 
@@ -55,9 +55,10 @@ You will be asked for:
   **No expiry**: the link keeps working until you revoke it or its uses run
   out. It also stops working if you lose access to the file yourself, since
   the link only ever lets people do what you can do.
-- **How many times it can be used.** A "use" is one person opening the link and
-  starting a download — not one file. Re-downloading within the same visit does
-  not cost another.
+- **How many times it can be used.** A "use" is spent when someone enters
+  their code and the link opens for them, whether or not they then download
+  anything. It is one visit, not one file: downloading again within the same
+  visit does not cost another.
 - **A note** (optional) — a short description so you can recognise the link later.
 
 ### You send the link yourself
@@ -85,8 +86,11 @@ A few things worth knowing, because recipients ask:
   page tells them how long until they can.
 - **Always use the code from the newest email.** Requesting a new one invalidates
   the previous one, which matters when the first email arrives late.
-- After several wrong codes the link locks for about **15 minutes**. The page says
-  so, so they can tell "wait a bit" from "this is broken".
+- After **5 wrong codes**, that email address is locked out of the link for
+  about **15 minutes**. If the link sees **15 wrong codes**, or **3 addresses**
+  locked out, within an hour, the whole link locks for about **15 minutes**, for
+  everyone; you see it as **Locked**. Either way the page says so, so they can
+  tell "wait a bit" from "this is broken".
 - The page tells them nothing about your organisation, the folder it came from, or
   who else the link was sent to.
 
