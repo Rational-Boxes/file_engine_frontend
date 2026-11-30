@@ -40,6 +40,7 @@
         <option v-for="o in AUDIT_OUTCOMES" :key="o" :value="o">{{ o }}</option>
       </select>
       <input v-model="auditFilters.target_uid" placeholder="target uid" @keyup.enter="searchAudit" />
+      <input v-model="auditFilters.source_addr" placeholder="from address" @keyup.enter="searchAudit" />
       <input v-model="auditFilters.from" type="datetime-local" title="from" />
       <input v-model="auditFilters.to" type="datetime-local" title="to" />
     </div>
@@ -102,8 +103,10 @@ import { useAuthStore } from '@/stores/auth'
 import { errorMessage } from '@/services/apiClient'
 import { localToIso } from '@/utils/auditTime'
 import { useAuditNames } from '@/composables/useAuditNames'
+import type { AuditJump } from '@/components/security/securityRules'
 
-const props = withDefaults(defineProps<{ initialActor?: string }>(), { initialActor: '' })
+const props = withDefaults(defineProps<{ initialActor?: string; initialFilter?: AuditJump | null }>(),
+  { initialActor: '', initialFilter: null })
 
 const auth = useAuthStore()
 
@@ -112,7 +115,7 @@ const error = ref('')
 
 const AUDIT_CATEGORIES = ['access', 'mutate', 'permission', 'user', 'auth', 'admin']
 const AUDIT_OUTCOMES = ['ok', 'denied', 'error']
-const auditFilters = reactive({ actor: '', target_uid: '', category: '', action: '', outcome: '', from: '', to: '' })
+const auditFilters = reactive({ actor: '', target_uid: '', source_addr: '', category: '', action: '', outcome: '', from: '', to: '' })
 const auditRows = ref<AuditRow[]>([])
 // Names for file and folder targets, resolved as the viewer (F15).
 const auditNames = useAuditNames()
@@ -162,7 +165,7 @@ function searchAudit() {
   loadAudit()
 }
 function resetAudit() {
-  Object.assign(auditFilters, { actor: '', target_uid: '', category: '', action: '', outcome: '', from: '', to: '' })
+  Object.assign(auditFilters, { actor: '', target_uid: '', source_addr: '', category: '', action: '', outcome: '', from: '', to: '' })
   searchAudit()
 }
 function deniedOnly() {
@@ -212,8 +215,10 @@ function fmtTs(ts: string) {
 }
 
 onMounted(() => {
-  // When arriving from an incident (Security tab), pre-filter by that actor.
+  // Arriving from an incident (Security tab): its grouping field and value
+  // over its window (F16). A bare actor still works.
   if (props.initialActor) auditFilters.actor = props.initialActor
+  if (props.initialFilter) Object.assign(auditFilters, props.initialFilter)
   auditLoaded.value = true
   loadAudit()
   verifyChain()

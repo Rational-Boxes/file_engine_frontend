@@ -57,6 +57,8 @@ Fill in any of the boxes, then choose **Search** (or press Enter):
 - **any category** / **any outcome** — pick one from the list.
 - **action** — the action's name, such as `login_failure` or `share_link_revoke`.
 - **target uid** — the identifier of the file, folder, role or person acted on.
+- **from address** — the network address the request came from, such as
+  `203.0.113.9`.
 - **from** / **to** — a time range, in your own time zone. **to** includes the
   whole minute you pick: a range ending at 10:30 includes entries up to
   10:30:59.
@@ -104,8 +106,9 @@ An incident is raised when a rule (below) fires. Each shows the **rule**, its
 **severity**, the **actor** involved, the **count** of matching actions, the
 **action** taken, and its **status**.
 
-- Click the actor to jump to the **Audit** tab, already filtered to them. That
-  shows the activity behind the incident.
+- Click the actor (or address) to jump to the **Audit** tab, already filtered to
+  the activity behind the incident: by the person, or by the address for a rule
+  that counts per address, over the rule's time window up to when it fired.
 - Choose **ack** once you have looked into an open incident. It then shows as
   *acknowledged*.
 

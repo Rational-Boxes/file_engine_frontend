@@ -27,7 +27,7 @@
             <td class="ts">{{ fmtTs(i.ts) }}</td>
             <td>{{ i.rule_id }}</td>
             <td><span class="sev" :class="i.severity">{{ i.severity }}</span></td>
-            <td class="actor"><button class="link" @click="auditForActor(i.actor)">{{ i.actor || i.group_key }}</button></td>
+            <td class="actor"><button class="link" :title="`Show these events in the Audit tab`" @click="auditForIncident(i)">{{ i.actor || i.group_key }}</button></td>
             <td>{{ i.match_count }}</td>
             <td class="outcome">
               {{ incidentOutcome(i) }}<span v-if="i.dry_run && i.action_taken !== 'would_disable'" class="muted"> (dry-run)</span>
@@ -119,9 +119,9 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { securityService, type Incident, type ListedRule, type SecurityRule, type ValidateResult } from '@/services/securityService'
 import { useAuthStore } from '@/stores/auth'
 import { errorMessage } from '@/services/apiClient'
-import { blankRule, incidentOutcome, normaliseRule, removedRoles } from './securityRules'
+import { blankRule, incidentAuditFilter, incidentOutcome, normaliseRule, removedRoles, type AuditJump } from './securityRules'
 
-const emit = defineEmits<{ (e: 'jump-to-audit', actor: string): void }>()
+const emit = defineEmits<{ (e: 'jump-to-audit', filter: AuditJump): void }>()
 
 const auth = useAuthStore()
 
@@ -280,10 +280,10 @@ const validateEditing = wrap(async () => {
   if (!r) return
   validateResult.value = await securityService.validate(r, auth.tenant ?? '')
 })
-// Jump from an incident to its evidence in the Audit tab (handled by the parent view).
-function auditForActor(actor: string | null) {
-  if (!actor) return
-  emit('jump-to-audit', actor)
+// Jump from an incident to its evidence in the Audit tab (handled by the parent
+// view): the rule's grouping field and value, over its window (F16).
+function auditForIncident(i: Incident) {
+  emit('jump-to-audit', incidentAuditFilter(i))
 }
 </script>
 

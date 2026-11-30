@@ -36,7 +36,7 @@
           <button v-for="t in TABS" :key="t" :class="{ active: tab === t }" @click="selectTab(t)">{{ t }}</button>
         </nav>
 
-        <AuditPanel v-if="tab === 'Audit'" :initial-actor="pendingActor" />
+        <AuditPanel v-if="tab === 'Audit'" :initial-filter="pendingFilter" />
         <SecurityRulesPanel v-else-if="tab === 'Security'" @jump-to-audit="onJumpToAudit" />
         <EventsPanel v-else-if="tab === 'Events'" />
       </template>
@@ -51,6 +51,7 @@ import { computed, ref } from 'vue'
 import AppNav from '@/components/AppNav.vue'
 import { useCapabilities } from '@/composables/useCapabilities'
 import AuditPanel from '@/components/security/AuditPanel.vue'
+import type { AuditJump } from '@/components/security/securityRules'
 import SecurityRulesPanel from '@/components/security/SecurityRulesPanel.vue'
 import EventsPanel from '@/components/security/EventsPanel.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -63,16 +64,17 @@ const TABS = ['Audit', 'Security', 'Events'] as const
 const tab = ref<(typeof TABS)[number]>('Audit')
 
 // When an incident on the Security tab is clicked, jump to the Audit tab
-// pre-filtered by that actor. AuditPanel reads pendingActor on mount.
-const pendingActor = ref('')
+// filtered to its events: the rule's grouping field and value, over its window
+// (F16). AuditPanel reads pendingFilter on mount.
+const pendingFilter = ref<AuditJump | null>(null)
 
 function selectTab(t: (typeof TABS)[number]) {
-  // A manual tab click clears any pending actor jump so the Audit tab opens clean.
-  pendingActor.value = ''
+  // A manual tab click clears any pending jump so the Audit tab opens clean.
+  pendingFilter.value = null
   tab.value = t
 }
-function onJumpToAudit(actor: string) {
-  pendingActor.value = actor
+function onJumpToAudit(filter: AuditJump) {
+  pendingFilter.value = filter
   tab.value = 'Audit'
 }
 </script>
