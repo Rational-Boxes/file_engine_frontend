@@ -23,9 +23,11 @@ The review requests you are part of, in two lists:
   Each one shows who asked, and buttons to **Acknowledge** it (to say you have
   picked it up), **Approve** it, or **Request changes**. Once you approve or
   request changes, the request leaves this list.
-- **Requested by you** — reviews you asked for, with who is reviewing and the
-  current status. These stay listed after they are finished, so you can see how
-  each one ended.
+- **Requested by you** — reviews you asked for that are still open, with who is
+  reviewing and the status: **Requested**, **Acknowledged** and so on. Tick
+  **Show finished** to also see the ones finished in the last 14 days, and how
+  each ended: **Approved**, **Changes requested**, **Rejected** or **Declined**.
+  The list shows at most 50; if there are more it says **Showing the first 50**.
 
 Click a request to open the file, on the discussion thread it belongs to. If you
 have no reviews either way, the panel says **No open reviews.** See
@@ -38,8 +40,8 @@ Things that happened *to you*, newest first, grouped under **Comments**,
 
 - someone **@mentions** you in a comment, replies in a thread you have taken part
   in, or resolves one;
-- someone asks you for a review, or a reviewer acknowledges, approves or rejects
-  one you asked for;
+- someone asks you for a review, or a reviewer acknowledges, approves, rejects or
+  asks for changes on one you asked for (**Changes requested**);
 - something happens on one of your [share links](#share-links) — files arrive in a
   drop box, someone opens a link for the first time, a link stops working, or a
   code could not be sent. For a [video link](#media-links) you also hear when
@@ -65,8 +67,8 @@ list of what you currently have open. It appears only when there is something to
 show, so most people never see it.
 
 - **Needs attention** — links that cannot be used right now, with the reason:
-  usually that you have lost access to the item, or someone has been locked out
-  after too many wrong codes.
+  usually that you have lost access to the item (**Not working**), or the link is
+  **Locked** after too many wrong codes.
 - **Drop boxes** — your open drop boxes, with how many files have arrived and how
   many senders there are.
 - **Active links** — everything else that is still open, with its status, how many
@@ -86,6 +88,7 @@ preview. If nothing is listed, it says **Nothing new in your files.**
 
 ## Keeping it up to date
 
-The attention and activity lists refresh by themselves about every 30 seconds
-while the page is open, and straight away when you come back to the tab.
-**Refresh** at the top updates them on demand.
+The attention and activity lists, and **Reviews**, refresh by themselves about
+every 30 seconds while the page is open, and straight away when you come back to
+the tab. **Sharing** refreshes by itself every few minutes, because checking each
+link takes longer. **Refresh** at the top updates everything at once.

@@ -55,7 +55,7 @@ function mountView() {
 
 beforeEach(() => {
   listTenant.mockReset(); revoke.mockReset(); revokeAllFor.mockReset()
-  listTenant.mockResolvedValue({ links: [row()], truncated: false })
+  listTenant.mockResolvedValue({ links: [row()], truncated: false, creatorLiveTotal: 1 })
   revoke.mockResolvedValue(undefined)
   revokeAllFor.mockResolvedValue(2)
 })
@@ -206,6 +206,80 @@ describe('AdminSharesView', () => {
     const w = mountView()
     await flushPromises()
     expect(w.findAll('button').some((b) => b.text() === 'Revoke')).toBe(false)
+  })
+})
+
+async function filterBy(w: ReturnType<typeof mountView>, creator: string) {
+  await w.find('input[type="text"]').setValue(creator)
+  await w.findAll('button').find((b) => b.text() === 'Apply')!.trigger('click')
+  await flushPromises()
+}
+
+const bulkButton = (w: ReturnType<typeof mountView>) =>
+  w.findAll('button').find((b) => /Revoke all/.test(b.text()))
+
+describe('AdminSharesView revoke-all count (F7)', () => {
+  it('counts what the server will revoke, not the rows on screen', async () => {
+    listTenant.mockResolvedValue({ links: [row()], truncated: false, creatorLiveTotal: 37 })
+    const w = mountView()
+    await flushPromises()
+    await filterBy(w, 'alice')
+    expect(bulkButton(w)!.text()).toBe('Revoke all 37 live links from alice')
+    await bulkButton(w)!.trigger('click')
+    expect(w.text()).toContain('This revokes all 37 live links alice created, including 36 your filters are hiding.')
+  })
+
+  it('does not mention hidden links when none are hidden', async () => {
+    listTenant.mockResolvedValue({ links: [row()], truncated: false, creatorLiveTotal: 1 })
+    const w = mountView()
+    await flushPromises()
+    await filterBy(w, 'alice')
+    expect(bulkButton(w)!.text()).toBe('Revoke all 1 live link from alice')
+    await bulkButton(w)!.trigger('click')
+    expect(w.text()).not.toContain('hiding')
+  })
+
+  it('is hidden when the creator has no live links', async () => {
+    listTenant.mockResolvedValue({ links: [row({ status: 'expired' })], truncated: false, creatorLiveTotal: 0 })
+    const w = mountView()
+    await flushPromises()
+    await filterBy(w, 'alice')
+    expect(bulkButton(w)).toBeUndefined()
+  })
+
+  it.each(['revoked', 'expired'])('is hidden in the %s view', async (status) => {
+    listTenant.mockResolvedValue({ links: [row({ status })], truncated: false, creatorLiveTotal: 4 })
+    const w = mountView()
+    await flushPromises()
+    await w.find('select').setValue(status)
+    await flushPromises()
+    await filterBy(w, 'alice')
+    expect(bulkButton(w)).toBeUndefined()
+  })
+})
+
+describe('AdminSharesView per-row revoke and wording (F7/F8)', () => {
+  it.each(['expired', 'exhausted', 'revoked'])('offers no Revoke on a %s link', async (status) => {
+    listTenant.mockResolvedValue({ links: [row({ status })], truncated: false })
+    const w = mountView()
+    await flushPromises()
+    expect(w.findAll('button').some((b) => b.text() === 'Revoke')).toBe(false)
+  })
+
+  it.each(['active', 'blocked', 'not_working'])('offers Revoke on a %s link, which can still be used', async (status) => {
+    listTenant.mockResolvedValue({ links: [row({ status })], truncated: false })
+    const w = mountView()
+    await flushPromises()
+    expect(w.findAll('button').some((b) => b.text() === 'Revoke')).toBe(true)
+  })
+
+  it('shows status words, never the server\'s raw ones', async () => {
+    listTenant.mockResolvedValue({ links: [row({ status: 'exhausted', link_uid: 'a' }),
+                                          row({ status: 'blocked', link_uid: 'b' })], truncated: false })
+    const w = mountView()
+    await flushPromises()
+    const badges = w.findAll('.ash-st').map((b) => b.text())
+    expect(badges).toEqual(['Used up', 'Locked'])
   })
 })
 

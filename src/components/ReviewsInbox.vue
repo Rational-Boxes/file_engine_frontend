@@ -25,7 +25,7 @@
       <ul class="ri-list">
         <li v-for="r in assigned" :key="r.id" class="ri-item">
           <router-link class="ri-link" :to="link(r)" :title="r.fileUid">Review · {{ label(r) }}</router-link>
-          <span class="ri-st" :data-st="r.status">{{ r.status }}</span>
+          <span class="ri-st" :data-st="r.status">{{ reviewStatusLabel(r) }}</span>
           <span class="ri-who">from {{ r.requester }}</span>
           <span class="ri-actions">
             <button v-if="r.status === 'requested'" class="ri-btn" @click="ack(r)">Acknowledge</button>
@@ -36,16 +36,27 @@
       </ul>
     </div>
 
-    <div v-if="requested.length" class="ri-group">
-      <h3>Requested by you</h3>
+    <div class="ri-group">
+      <div class="ri-group-head">
+        <h3>Requested by you</h3>
+        <!-- Open requests by default; finished ones only on request and only
+             recent, so the list stops growing forever (F12). -->
+        <label class="ri-toggle">
+          <input v-model="showFinished" type="checkbox" @change="loadRequested()" />
+          Show finished (last {{ FINISHED_DAYS }} days)
+        </label>
+      </div>
       <ul class="ri-list">
         <li v-for="r in requested" :key="r.id" class="ri-item">
           <router-link class="ri-link" :to="link(r)" :title="r.fileUid">Review · {{ label(r) }}</router-link>
           <span class="ri-who">{{ r.reviewer }}</span>
-          <span class="ri-st" :data-st="r.status">{{ r.status }}</span>
-          <span v-if="r.outcome" class="ri-outcome">{{ r.outcome }}</span>
+          <span class="ri-st" :data-st="r.status">{{ reviewStatusLabel(r) }}</span>
         </li>
       </ul>
+      <p v-if="requestedTruncated" class="ri-more">Showing the first {{ REQUESTED_LIMIT }}.</p>
+      <p v-else-if="showFinished && !requested.length" class="ri-more">
+        Nothing open or finished in the last {{ FINISHED_DAYS }} days.
+      </p>
     </div>
 
     <p v-if="!loading && !assigned.length && !requested.length" class="empty">No open reviews.</p>
@@ -54,6 +65,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+import { reviewStatusLabel } from '@/services/reviewStatus'
 import { discussionService, type ReviewRequest } from '@/services/discussionService'
 import { fileService } from '@/services/fileService'
 
@@ -66,16 +78,39 @@ const names = ref<Record<string, string>>({})
 
 const OPEN = new Set(['requested', 'acknowledged'])
 
-async function load() {
+const REQUESTED_LIMIT = 50
+const FINISHED_DAYS = 14
+const showFinished = ref(false)
+const requestedTruncated = ref(false)
+
+async function loadRequested() {
+  const page = await discussionService.listReviewsPage('requester', {
+    limit: REQUESTED_LIMIT, finishedWithinDays: showFinished.value ? FINISHED_DAYS : 0,
+  })
+  requested.value = page.reviews
+  requestedTruncated.value = page.truncated
+  void resolveNames()
+}
+
+// When this panel last loaded, so a poll tick right after a load is skipped.
+let loadedAt = 0
+
+/** Reload. With `minAgeMs`, only if the last load is at least that old: the
+ *  Dashboard calls this on every refresh tick (F10), including the one that
+ *  fires as it opens, right after this panel's own first load. */
+async function load(minAgeMs = 0) {
+  if (minAgeMs && Date.now() - loadedAt < minAgeMs) return
+  loadedAt = Date.now()
   loading.value = true
   error.value = ''
   try {
-    const [asReviewer, asRequester] = await Promise.all([
-      discussionService.listReviews('reviewer'),
-      discussionService.listReviews('requester'),
+    const [asReviewer] = await Promise.all([
+      // Open only: what is waiting on the caller. Generous limit, since an
+      // open review dropped by a cap would be work nobody sees.
+      discussionService.listReviews('reviewer', undefined, { finishedWithinDays: 0, limit: 500 }),
+      loadRequested(),
     ])
     assigned.value = asReviewer.filter((r) => OPEN.has(r.status))
-    requested.value = asRequester
     void resolveNames()
   } catch {
     error.value = 'Could not load reviews.'
@@ -131,7 +166,7 @@ function link(r: ReviewRequest) {
   return { path: `/preview/${r.fileUid}`, query }
 }
 
-onMounted(load)
+onMounted(() => load())
 defineExpose({ load })
 </script>
 
@@ -193,6 +228,9 @@ defineExpose({ load })
   background: #dcfce7;
   color: #166534;
 }
+.ri-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ri-toggle { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.ri-more { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
 .ri-outcome {
   font-style: italic;
   color: var(--muted);

@@ -39,7 +39,10 @@ recorded as well, but as one entry rather than one per refresh (see **Events**
 below).
 
 File and folder **names** are deliberately not kept in the log, only their
-identifiers. That way a name never outlives the file it belonged to.
+identifiers. That way a name never outlives the file it belonged to. The page
+looks the names up as you view it, using your own permissions, and shows each
+one in **target** with its identifier underneath. An item you cannot open, or
+that has since been erased, shows **(no longer available)**.
 
 ## Audit
 
@@ -54,6 +57,8 @@ Fill in any of the boxes, then choose **Search** (or press Enter):
 - **any category** / **any outcome** — pick one from the list.
 - **action** — the action's name, such as `login_failure` or `share_link_revoke`.
 - **target uid** — the identifier of the file, folder, role or person acted on.
+- **from address** — the network address the request came from, such as
+  `203.0.113.9`.
 - **from** / **to** — a time range, in your own time zone. **to** includes the
   whole minute you pick: a range ending at 10:30 includes entries up to
   10:30:59.
@@ -101,8 +106,9 @@ An incident is raised when a rule (below) fires. Each shows the **rule**, its
 **severity**, the **actor** involved, the **count** of matching actions, the
 **action** taken, and its **status**.
 
-- Click the actor to jump to the **Audit** tab, already filtered to them. That
-  shows the activity behind the incident.
+- Click the actor (or address) to jump to the **Audit** tab, already filtered to
+  the activity behind the incident: by the person, or by the address for a rule
+  that counts per address, over the rule's time window up to when it fired.
 - Choose **ack** once you have looked into an open incident. It then shows as
   *acknowledged*.
 
@@ -123,7 +129,8 @@ A set of built-in rules is always present. They watch for:
 - many share-link refusals from one address (someone hunting for links).
 
 Each rule's line shows its severity, its response, and an **on** box. Untick
-**on** to switch a rule off. Once it is off, it no longer appears in this list.
+**on** to switch a rule off. A rule that is off stays in the list, greyed and
+marked **(off)**, and does nothing until you tick **on** again.
 
 ### Making or changing a rule
 
@@ -165,9 +172,10 @@ activity you know happened means the rule will not catch it. A very large count
 means it will bury you in incidents. It checks exactly the rule you are about to
 save.
 
-**Delete** removes a rule you added. If you changed a built-in rule, deleting it
-puts the original back. A built-in rule you never changed cannot be deleted;
-switch it off instead.
+**Delete** removes a rule you added. A built-in rule you have changed shows
+**Reset to built-in** instead, which throws your changes away and puts the
+original back. A built-in rule you never changed has neither button; switch it
+off instead.
 
 ### Responses
 

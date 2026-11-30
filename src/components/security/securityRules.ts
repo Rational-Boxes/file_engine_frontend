@@ -110,3 +110,37 @@ export function removedRoles(inc: Pick<Incident, 'detail'>): string[] {
   const r = (inc.detail ?? {} as Record<string, unknown>).removed_roles
   return Array.isArray(r) ? r.map(String) : []
 }
+
+/** An ISO instant as a datetime-local input value, in the browser's zone. */
+export function isoToLocalInput(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+/** What the Audit tab is opened with from an incident. */
+export interface AuditJump {
+  actor?: string
+  source_addr?: string
+  from?: string
+  to?: string
+}
+
+/**
+ * The audit search that shows an incident's own events (F16): the rule's
+ * grouping field and value, over the rule's window ending when it fired. A
+ * source-address incident used to search for an ACTOR named like the address.
+ */
+export function incidentAuditFilter(inc: Pick<Incident, 'ts' | 'group_by' | 'group_key' | 'actor' | 'window_s'>): AuditJump {
+  const out: AuditJump = {}
+  if (inc.group_by === 'actor') out.actor = inc.group_key || inc.actor || undefined
+  else if (inc.group_by === 'source_addr') out.source_addr = inc.group_key || undefined
+  const end = new Date(inc.ts)
+  if (!Number.isNaN(end.getTime())) {
+    const start = new Date(end.getTime() - Math.max(0, inc.window_s || 0) * 1000)
+    out.from = isoToLocalInput(start.toISOString())
+    out.to = isoToLocalInput(end.toISOString())
+  }
+  return out
+}

@@ -25,36 +25,30 @@
       </nav>
       <p v-if="!tabs.length" class="muted">Nothing here is available to your account.</p>
 
-      <!-- ============ STORAGE & SYNC ============ -->
-      <section v-if="tab === 'Storage & sync'">
+      <!-- ============ STORAGE ============ -->
+      <section v-if="tab === 'Storage'">
         <p v-if="error" class="err">{{ error }}</p>
 
         <section class="panel">
-          <h2 class="panel-head">Storage usage</h2>
+          <h2 class="panel-head">Storage used by this workspace</h2>
           <template v-if="usage">
-            <div class="bar"><div class="bar-fill" :style="{ width: pct + '%' }"></div></div>
             <dl class="stats">
-              <dt>Used</dt>
-              <dd>{{ formatSize(usage.usedSpace) }} ({{ pct }}%)</dd>
-              <dt>Available</dt>
-              <dd>{{ formatSize(usage.availableSpace) }}</dd>
-              <dt>Total</dt>
-              <dd>{{ formatSize(usage.totalSpace) }}</dd>
+              <div v-for="r in rows" :key="r.label" class="row">
+                <dt>{{ r.label }}</dt>
+                <dd>{{ formatSize(r.c.bytes) }} <span class="muted">· {{ count(r.c.files, 'file') }}, {{ count(r.c.versions, 'version') }}</span></dd>
+              </div>
+              <div class="row total">
+                <dt>Total</dt>
+                <dd>{{ formatSize(total) }}</dd>
+              </div>
             </dl>
+            <p class="muted small">
+              Every version of every file counts, at its full size. Measured {{ measured }};
+              the figures update every few minutes.
+            </p>
           </template>
           <p v-else-if="loading" class="muted">Loading…</p>
           <button class="link" :disabled="loading" @click="load">Refresh</button>
-        </section>
-
-        <section class="panel">
-          <h2 class="panel-head">Object store sync</h2>
-          <p class="muted">Trigger a background sync between local storage and the object store.</p>
-          <div class="sync-row">
-            <button class="btn" :disabled="syncing" @click="sync">
-              {{ syncing ? 'Syncing…' : 'Trigger sync' }}
-            </button>
-            <span v-if="syncMsg" class="ok">{{ syncMsg }}</span>
-          </div>
         </section>
       </section>
 
@@ -110,7 +104,7 @@ import { adminService, type StorageUsage } from '@/services/adminService'
 import { errorMessage } from '@/services/apiClient'
 import { formatSize } from '@/utils/format'
 
-const TABS = ['Storage & sync', 'Integrations', 'Embedding', 'Classifier sets', 'Prompt sets',
+const TABS = ['Storage', 'Integrations', 'Embedding', 'Classifier sets', 'Prompt sets',
   'Email templates'] as const
 type Tab = (typeof TABS)[number]
 
@@ -155,11 +149,18 @@ const emailKind = ref<'Account' | 'Event notifications'>('Account')
 
 const usage = ref<StorageUsage | null>(null)
 const loading = ref(false)
-const syncing = ref(false)
 const error = ref('')
-const syncMsg = ref('')
 
-const pct = computed(() => Math.round(usage.value?.usagePercentage ?? 0))
+const rows = computed(() => usage.value ? [
+  { label: 'Active', c: usage.value.active },
+  { label: 'In the bin', c: usage.value.deleted },
+  { label: 'Previews & renditions', c: usage.value.renditions },
+] : [])
+const total = computed(() => rows.value.reduce((n, r) => n + r.c.bytes, 0))
+const measured = computed(() => usage.value?.measuredAt
+  ? new Date(usage.value.measuredAt * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  : 'just now')
+const count = (n: number, noun: string) => `${n.toLocaleString()} ${noun}${n === 1 ? '' : 's'}`
 
 onMounted(() => { if (isAdmin.value) load() })
 
@@ -172,20 +173,6 @@ async function load() {
     error.value = errorMessage(e, 'Failed to load storage usage')
   } finally {
     loading.value = false
-  }
-}
-
-async function sync() {
-  syncing.value = true
-  error.value = ''
-  syncMsg.value = ''
-  try {
-    await adminService.triggerSync()
-    syncMsg.value = 'Sync triggered.'
-  } catch (e) {
-    error.value = errorMessage(e, 'Failed to trigger sync')
-  } finally {
-    syncing.value = false
   }
 }
 </script>
@@ -271,25 +258,28 @@ async function sync() {
   margin: 0 0 10px;
 }
 
-.bar {
-  height: 10px;
-  border-radius: 999px;
-  background: var(--bg);
-  overflow: hidden;
-  margin-bottom: 10px;
-}
-
-.bar-fill {
-  height: 100%;
-  background: var(--primary);
-}
-
 .stats {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 4px 16px;
   margin: 0 0 10px;
   font-size: 13px;
+}
+
+/* Each row's dt/dd sit in the parent grid's two columns. */
+.stats .row {
+  display: contents;
+}
+
+.stats .total dt,
+.stats .total dd {
+  font-weight: 600;
+  border-top: 1px solid var(--border);
+  padding-top: 4px;
+}
+
+.small {
+  margin: 0 0 8px;
 }
 
 .stats dt {
@@ -305,11 +295,6 @@ async function sync() {
   font-size: 12px;
 }
 
-.sync-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
 
 .btn {
   padding: 6px 14px;
@@ -332,10 +317,5 @@ async function sync() {
   font-size: 12px;
   cursor: pointer;
   padding: 0;
-}
-
-.ok {
-  color: #15803d;
-  font-size: 13px;
 }
 </style>

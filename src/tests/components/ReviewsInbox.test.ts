@@ -18,6 +18,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 
 const svc = vi.hoisted(() => ({
   listReviews: vi.fn(),
+  listReviewsPage: vi.fn(),
   acknowledgeReview: vi.fn(),
   completeReview: vi.fn(),
 }))
@@ -39,6 +40,7 @@ const mountInbox = () =>
 describe('ReviewsInbox', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    svc.listReviewsPage.mockResolvedValue({ reviews: [], truncated: false })
   })
 
   it('shows reviews awaiting the caller with actions', async () => {
@@ -60,7 +62,8 @@ describe('ReviewsInbox', () => {
     await ack.trigger('click')
     await flushPromises()
     expect(svc.acknowledgeReview).toHaveBeenCalledWith('r1')
-    expect(svc.listReviews).toHaveBeenCalledTimes(4) // 2 on mount + 2 on reload
+    expect(svc.listReviews).toHaveBeenCalledTimes(2) // reviewer list: mount + reload
+    expect(svc.listReviewsPage).toHaveBeenCalledTimes(2) // requester list: mount + reload
   })
 
   it('empty state when there are no reviews', async () => {
@@ -68,5 +71,50 @@ describe('ReviewsInbox', () => {
     const w = mountInbox()
     await flushPromises()
     expect(w.text()).toContain('No open reviews.')
+  })
+
+  // ── F11: one wording for a review's state ──────────────────────────────────
+  it('a request for changes reads "Changes requested", never "rejected changes"', async () => {
+    svc.listReviews.mockResolvedValue([])
+    svc.listReviewsPage.mockResolvedValue({
+      reviews: [review({ status: 'rejected', outcome: 'changes' })], truncated: false })
+    const w = mountInbox()
+    await flushPromises()
+    const row = w.find('.ri-group').text()
+    expect(row).toContain('Changes requested')
+    expect(row).not.toMatch(/rejected/i)
+  })
+
+  it('an open review shows its state in words', async () => {
+    svc.listReviews.mockResolvedValue([review({ status: 'acknowledged' })])
+    const w = mountInbox()
+    await flushPromises()
+    expect(w.find('.ri-st').text()).toBe('Acknowledged')
+  })
+
+  // ── F12: "Requested by you" is bounded ─────────────────────────────────────
+  it('shows only open requests at first, then finished ones from the last 14 days', async () => {
+    svc.listReviews.mockResolvedValue([])
+    const w = mountInbox()
+    await flushPromises()
+    expect(svc.listReviewsPage).toHaveBeenLastCalledWith('requester', { limit: 50, finishedWithinDays: 0 })
+    await w.find('input[type="checkbox"]').setValue(true)
+    await flushPromises()
+    expect(svc.listReviewsPage).toHaveBeenLastCalledWith('requester', { limit: 50, finishedWithinDays: 14 })
+  })
+
+  it('says when the list stops short', async () => {
+    svc.listReviews.mockResolvedValue([])
+    svc.listReviewsPage.mockResolvedValue({ reviews: [review()], truncated: true })
+    const w = mountInbox()
+    await flushPromises()
+    expect(w.text()).toContain('Showing the first 50')
+  })
+
+  it('the reviewer list asks for open reviews only', async () => {
+    svc.listReviews.mockResolvedValue([])
+    mountInbox()
+    await flushPromises()
+    expect(svc.listReviews).toHaveBeenCalledWith('reviewer', undefined, { finishedWithinDays: 0, limit: 500 })
   })
 })

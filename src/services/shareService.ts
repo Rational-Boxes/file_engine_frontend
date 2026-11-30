@@ -414,14 +414,19 @@ export const shareService = {
    * any other consumer cannot disagree about what counts as risky.
    */
   async listTenant(filters: AdminShareFilters = {}):
-      Promise<{ links: AdminShareLink[]; truncated: boolean }> {
+      Promise<{ links: AdminShareLink[]; truncated: boolean; creatorLiveTotal?: number }> {
     const { data } = await shareClient.get('/v1/links', {
       params: { all: true, live: filters.live ?? true, ...filters },
     })
     // `truncated` is returned rather than inferred from a row count: the caller
     // does not know the server's cap, and an oversight view that quietly stops
     // short is worse than one that shows less and says so.
-    return { links: data.links ?? [], truncated: !!data.truncated }
+    // `creator_live_total` (with a creator filter only) is what revoke-all will
+    // end: every live link of that creator, whatever else is filtered (F7).
+    return {
+      links: data.links ?? [], truncated: !!data.truncated,
+      creatorLiveTotal: typeof data.creator_live_total === 'number' ? data.creator_live_total : undefined,
+    }
   },
 
   /**

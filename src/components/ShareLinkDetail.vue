@@ -88,6 +88,7 @@
 </template>
 
 <script setup lang="ts">
+import { shareStatusLabel } from '@/services/shareStatus'
 import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
@@ -103,7 +104,7 @@ const props = defineProps<{ linkUid: string; status?: ShareStatus }>()
 
 const canWiden = computed(() => canWidenLink(props.status))
 const deadLabel = computed(() => (
-  props.status === 'exhausted' ? 'used up' : props.status ?? 'no longer live'))
+  props.status ? shareStatusLabel(props.status).toLowerCase() : 'no longer live'))
 
 const recipients = ref<ShareRecipient[]>([])
 const redemptions = ref<ShareRedemption[]>([])

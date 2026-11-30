@@ -79,6 +79,8 @@ export interface EmailTemplate {
   subject: string
   body: string
   customized: boolean
+  // The placeholders this email accepts (F5); absent from an older server.
+  placeholders?: string[]
 }
 export interface PasswordPolicy {
   min_length: number
@@ -216,8 +218,9 @@ export const ldapAdminService = {
   ): Promise<{ subject: string; body: string }> {
     return (await ldapAdminClient.post(`/v1/admin/email-templates/${kind}/preview`, draft ?? {})).data
   },
-  async testTemplate(kind: string): Promise<void> {
-    await ldapAdminClient.post(`/v1/admin/email-templates/${kind}/test`)
+  // Mails the draft when given (validated like Save); the saved version otherwise.
+  async testTemplate(kind: string, draft?: { subject: string; body: string }): Promise<void> {
+    await ldapAdminClient.post(`/v1/admin/email-templates/${kind}/test`, draft)
   },
 
   // --- self-service profile ---

@@ -72,8 +72,18 @@ export interface SecurityRule {
   audience?: string
 }
 
+/** One rule as the page lists it, on or off (F14). `origin`: the built-in
+ *  default untouched, this workspace's override of one, or its own rule. */
+export interface ListedRule {
+  rule: SecurityRule
+  enabled: boolean
+  origin: 'builtin' | 'override' | 'custom'
+}
+
 export interface RulesView {
   effective: SecurityRule[]
+  /** Every rule, switched off ones included; absent from an older server. */
+  listed?: ListedRule[]
   defaults: { rule_id: string; definition: SecurityRule; enabled: boolean; updated_at: string }[]
   overrides: { rule_id: string; definition: SecurityRule; enabled: boolean; updated_at: string }[]
   /** auto_disable: whether this deployment actually removes anybody. Absent

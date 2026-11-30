@@ -37,6 +37,8 @@ export interface AuditQueryParams {
   tenant: string
   actor?: string
   target_uid?: string
+  /** An incident grouped by source address is followed by this (F16). */
+  source_addr?: string
   category?: string
   action?: string
   outcome?: string

@@ -262,6 +262,7 @@
 </template>
 
 <script setup lang="ts">
+import { reviewStatusLabel } from '@/services/reviewStatus'
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import CommentEditor from '@/components/CommentEditor.vue'
@@ -379,16 +380,7 @@ function fmtDate(iso: string | null): string {
 }
 // Human label for a review's state/outcome (the record reads as plain English).
 function reviewLabel(r: ReviewRequest): string {
-  // Terminal states from the explicit approve/reject transitions.
-  if (r.status === 'approved') return 'approved'
-  if (r.status === 'rejected') return r.outcome === 'changes' ? 'changes requested' : 'rejected'
-  // Legacy /complete outcome form (older records).
-  if (r.status === 'completed') {
-    if (r.outcome === 'approved') return 'approved'
-    if (r.outcome === 'changes') return 'changes requested'
-    return 'completed'
-  }
-  return r.status // requested | acknowledged | declined
+  return reviewStatusLabel(r).toLowerCase()   // one wording everywhere (F11)
 }
 
 // When the parent owns minimize (hideDock, e.g. the 3D viewer), never start in the
@@ -505,7 +497,7 @@ async function load() {
 const REVIEW_OPEN = new Set(['requested', 'acknowledged'])
 async function loadMyReviews() {
   try {
-    const mine = await discussionService.listReviews('reviewer')
+    const mine = await discussionService.listReviews('reviewer', undefined, { finishedWithinDays: 0, limit: 500 })
     myReviews.value = mine.filter((r) => r.fileUid === props.fileUid && REVIEW_OPEN.has(r.status))
   } catch {
     myReviews.value = []

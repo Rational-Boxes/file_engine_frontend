@@ -40,6 +40,7 @@
         <option v-for="o in AUDIT_OUTCOMES" :key="o" :value="o">{{ o }}</option>
       </select>
       <input v-model="auditFilters.target_uid" placeholder="target uid" @keyup.enter="searchAudit" />
+      <input v-model="auditFilters.source_addr" placeholder="from address" @keyup.enter="searchAudit" />
       <input v-model="auditFilters.from" type="datetime-local" title="from" />
       <input v-model="auditFilters.to" type="datetime-local" title="to" />
     </div>
@@ -64,8 +65,8 @@
               <td><span class="oc" :class="r.outcome">{{ r.outcome }}</span></td>
               <td class="actor">{{ r.actor }}</td>
               <td class="tgt">
-                <span class="tname" :title="r.target_name || r.target_uid || ''">{{ r.target_name || r.target_uid || '—' }}</span>
-                <span v-if="r.target_name && r.target_uid" class="tuid" :title="r.target_uid">{{ r.target_uid }}</span>
+                <span class="tname" :title="targetName(r) || r.target_uid || ''">{{ targetName(r) || r.target_uid || '—' }}</span>
+                <span v-if="targetName(r) && r.target_uid" class="tuid" :title="r.target_uid">{{ r.target_uid }}</span>
               </td>
               <td class="muted">{{ r.source_addr || r.source_iface || '—' }}</td>
             </tr>
@@ -73,7 +74,7 @@
               <td colspan="7">
                 <dl>
                   <div><dt>seq</dt><dd>{{ r.seq }}</dd></div>
-                  <div><dt>target</dt><dd><span v-if="r.target_name">{{ r.target_name }} · </span>{{ r.target_uid || '—' }} <span class="muted">{{ r.target_type }}</span></dd></div>
+                  <div><dt>target</dt><dd><span v-if="targetName(r)">{{ targetName(r) }} · </span>{{ r.target_uid || '—' }} <span class="muted">{{ r.target_type }}</span></dd></div>
                   <div><dt>roles</dt><dd>{{ r.actor_roles.join(', ') || '—' }}</dd></div>
                   <div><dt>source</dt><dd>{{ r.source_iface || '—' }} {{ r.source_addr || '' }}</dd></div>
                   <div v-if="r.request_id"><dt>request id</dt><dd>{{ r.request_id }}</dd></div>
@@ -101,8 +102,11 @@ import { auditService, type AuditRow, type ChainResult } from '@/services/auditS
 import { useAuthStore } from '@/stores/auth'
 import { errorMessage } from '@/services/apiClient'
 import { localToIso } from '@/utils/auditTime'
+import { useAuditNames } from '@/composables/useAuditNames'
+import type { AuditJump } from '@/components/security/securityRules'
 
-const props = withDefaults(defineProps<{ initialActor?: string }>(), { initialActor: '' })
+const props = withDefaults(defineProps<{ initialActor?: string; initialFilter?: AuditJump | null }>(),
+  { initialActor: '', initialFilter: null })
 
 const auth = useAuthStore()
 
@@ -111,8 +115,11 @@ const error = ref('')
 
 const AUDIT_CATEGORIES = ['access', 'mutate', 'permission', 'user', 'auth', 'admin']
 const AUDIT_OUTCOMES = ['ok', 'denied', 'error']
-const auditFilters = reactive({ actor: '', target_uid: '', category: '', action: '', outcome: '', from: '', to: '' })
+const auditFilters = reactive({ actor: '', target_uid: '', source_addr: '', category: '', action: '', outcome: '', from: '', to: '' })
 const auditRows = ref<AuditRow[]>([])
+// Names for file and folder targets, resolved as the viewer (F15).
+const auditNames = useAuditNames()
+const targetName = (r: AuditRow) => r.target_name || auditNames.label(r.target_uid)
 const auditPage = ref(0)
 const auditPageSize = ref(50)
 const auditLoaded = ref(false)
@@ -150,6 +157,7 @@ const loadAudit = wrap(async () => {
     page: auditPage.value, page_size: auditPageSize.value,
   })
   auditRows.value = res.rows
+  auditNames.resolve(res.rows.map((r) => r.target_uid))
   selectedRow.value = null
 })
 function searchAudit() {
@@ -157,7 +165,7 @@ function searchAudit() {
   loadAudit()
 }
 function resetAudit() {
-  Object.assign(auditFilters, { actor: '', target_uid: '', category: '', action: '', outcome: '', from: '', to: '' })
+  Object.assign(auditFilters, { actor: '', target_uid: '', source_addr: '', category: '', action: '', outcome: '', from: '', to: '' })
   searchAudit()
 }
 function deniedOnly() {
@@ -207,8 +215,10 @@ function fmtTs(ts: string) {
 }
 
 onMounted(() => {
-  // When arriving from an incident (Security tab), pre-filter by that actor.
+  // Arriving from an incident (Security tab): its grouping field and value
+  // over its window (F16). A bare actor still works.
   if (props.initialActor) auditFilters.actor = props.initialActor
+  if (props.initialFilter) Object.assign(auditFilters, props.initialFilter)
   auditLoaded.value = true
   loadAudit()
   verifyChain()

@@ -111,7 +111,7 @@ describe('Dashboard attention divisions', () => {
     const w = mountDash()
     await flushPromises()
     expect(w.findAll('.division').map((h) => h.text()).join()).toContain('workflow')
-    expect(w.text()).toContain('brand_new')
+    expect(w.text()).toContain('Brand new')   // still visible, as words (F9)
   })
 
   it('counts unread per division while the badge stays the total', async () => {

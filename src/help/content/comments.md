@@ -35,11 +35,13 @@ reviewer that their input is wanted and tracks the request alongside the discuss
 
 Review requests are collected in a **Reviews** inbox so nothing gets lost, split into
 **Awaiting your review** (requests assigned to you) and **Requested by you** (ones you
-opened, with their current status and outcome). From a request awaiting you, you can:
+opened that are still open; tick **Show finished** for the last 14 days, with how
+each ended). From a request awaiting you, you can:
 
 - **Acknowledge** it, to signal you've picked it up;
 - **Approve** it; or
-- **Request changes**.
+- **Request changes**. The person who asked sees **Changes requested**. Folder
+  automations that act on a rejected review treat it as a rejection.
 
 Each entry links straight to the file — opening it on the relevant discussion thread —
 so you can review in context and reply where the conversation already is.

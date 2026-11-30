@@ -247,7 +247,7 @@
 
     <p v-if="eraseNotice" class="erase-notice" role="status">
       {{ eraseNotice }}
-      <button class="link" @click="eraseNotice = ''">Dismiss</button>
+      <button class="link" @click="stopErasureWatch(); eraseNotice = ''">Dismiss</button>
     </p>
 
     <ConfirmModal
@@ -296,7 +296,7 @@ export default { name: 'FileBrowserView' }
 </script>
 
 <script setup lang="ts">
-import { ref, reactive, computed, watch, onActivated, onDeactivated, nextTick } from 'vue'
+import { ref, reactive, computed, watch, onActivated, onDeactivated, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ROOT_UID } from '@/services/apiClient'
 import { fileBrowserLocation } from '@/utils/fileLocation'
@@ -323,6 +323,8 @@ import { conversionOffer } from '@/utils/fileKind'
 import { loadRenditionSet, toRenditionSet } from '@/services/renditions'
 import { shareService, type DropProvenance } from '@/services/shareService'
 import { discussionService, type FlagCounts } from '@/services/discussionService'
+import { fileService } from '@/services/fileService'
+import { eraseConfirmMessage, describeProgress, initialProgress, trackErasure } from '@/composables/useErasureProgress'
 
 const auth = useAuthStore()
 const files = useFileStore()
@@ -773,6 +775,8 @@ const rename = async (item: FileItem) => {
 // toast that vanishes: "3 services still to confirm" is a statement about an
 // obligation in progress, and it should stay readable until dismissed.
 const eraseNotice = ref('')
+let stopErasureWatch: () => void = () => {}
+onBeforeUnmount(() => stopErasureWatch())
 
 const confirmState = reactive<{
   open: boolean
@@ -832,24 +836,27 @@ const erasePermanently = (item: FileItem) =>
     // States what actually happens, in the order it matters: irreversible
     // first, scope second. "Cannot be undone" is the part people skim past, so
     // it leads, and the typed confirmation below makes skimming insufficient.
-    message:
-      'This cannot be undone. The file, every version of it, and everything ' +
-      'derived from it — previews, extracted text, search results and comments ' +
-      '— are destroyed across the whole system. A record that the file existed ' +
-      'is kept; its contents are not.',
+    // A folder says it takes everything inside it (F13).
+    message: eraseConfirmMessage(item),
     confirmLabel: 'Erase permanently',
     danger: true,
     requireText: item.name,
     action: async () => {
       const erasure = await files.eraseItem(item)
       if (!erasure) return
-      // Deliberately NOT "erased". The core's copy is gone, but other services
-      // have yet to confirm destroying what they derived from it, and saying
-      // "erased" here would be a claim the platform cannot yet stand behind.
-      eraseNotice.value =
-        erasure.state === 'complete'
-          ? `“${item.name}” has been erased.`
-          : `Erasing “${item.name}”. ${erasure.awaiting.length} service(s) still to confirm.`
+      // "Erased" only once every service has confirmed: the core's copy is gone
+      // at once, but other services still have to destroy what they derived.
+      // Until then the notice follows the erasure, and for a folder each item
+      // in it, for about three minutes (F13).
+      stopErasureWatch()
+      eraseNotice.value = describeProgress(item.name, item.isDirectory, initialProgress(erasure))
+      if (erasure.state !== 'complete') {
+        stopErasureWatch = trackErasure(
+          erasure.erasure_ids?.length ? erasure.erasure_ids : [erasure.erasure_id], {
+            status: (id) => fileService.erasureStatus(id),
+            onUpdate: (p) => { eraseNotice.value = describeProgress(item.name, item.isDirectory, p) },
+          })
+      }
     },
   })
 

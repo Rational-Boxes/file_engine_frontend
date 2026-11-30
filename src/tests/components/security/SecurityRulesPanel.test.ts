@@ -352,3 +352,65 @@ describe('SecurityRulesPanel auto_disable', () => {
     expect(text).not.toContain('disable_refused')
   })
 })
+
+// F14: a switched-off rule vanished (the page listed only what the engine runs),
+// and Delete on a built-in answered 404.
+describe('SecurityRulesPanel switched-off rules and reset (F14)', () => {
+  const rule = (id: string, over: Record<string, unknown> = {}) =>
+    ({ ...blankRule(), id, category: 'auth', description: id, ...over })
+  const view = (listed: unknown[]) => ({ effective: [], defaults: [], overrides: [], listed,
+    capabilities: { auto_disable: true } })
+  const row = (id: string) => $$('.list li').find((li) => li.textContent?.includes(id))!
+  const rowButton = (id: string, label: string) =>
+    Array.from(row(id).querySelectorAll('button')).find((b) => b.textContent?.trim() === label)
+  const labels = (id: string) =>
+    Array.from(row(id).querySelectorAll('button')).map((b) => b.textContent?.trim())
+
+  it('lists a switched-off rule, greyed, with its switch off', async () => {
+    svc.rules.mockResolvedValue(view([
+      { rule: rule('bf', { enabled: false }), enabled: false, origin: 'override' }]))
+    await mountPanel()
+    const li = row('bf')
+    expect(li.classList.contains('off')).toBe(true)
+    expect((li.querySelector('input[type="checkbox"]') as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('switching it back on saves it enabled', async () => {
+    svc.rules.mockResolvedValue(view([
+      { rule: rule('bf', { enabled: false }), enabled: false, origin: 'override' }]))
+    await mountPanel()
+    const box = row('bf').querySelector('input[type="checkbox"]') as HTMLInputElement
+    box.dispatchEvent(new Event('change'))
+    await flushPromises()
+    expect(svc.saveRule.mock.calls[0][0]).toMatchObject({ id: 'bf', enabled: true })
+  })
+
+  it('an override offers "Reset to built-in", a custom rule "Delete", a built-in neither', async () => {
+    svc.rules.mockResolvedValue(view([
+      { rule: rule('over'), enabled: true, origin: 'override' },
+      { rule: rule('mine'), enabled: true, origin: 'custom' },
+      { rule: rule('stock'), enabled: true, origin: 'builtin' }]))
+    await mountPanel()
+    expect(labels('over')).toContain('Reset to built-in')
+    expect(labels('over')).not.toContain('Delete')
+    expect(labels('mine')).toContain('Delete')
+    expect(labels('stock')).not.toContain('Delete')
+    expect(labels('stock')).not.toContain('Reset to built-in')
+  })
+
+  it('reset calls the same delete and reloads', async () => {
+    svc.rules.mockResolvedValue(view([{ rule: rule('over'), enabled: true, origin: 'override' }]))
+    svc.deleteRule.mockResolvedValue(undefined)
+    await mountPanel()
+    rowButton('over', 'Reset to built-in')!.click()
+    await flushPromises()
+    expect(svc.deleteRule).toHaveBeenCalledWith('over', 'acme')
+    expect(svc.rules).toHaveBeenCalledTimes(2)
+  })
+
+  it('an older server without "listed" still lists its rules', async () => {
+    svc.rules.mockResolvedValue({ effective: [rule('legacy', { enabled: true })], defaults: [], overrides: [] })
+    await mountPanel()
+    expect(row('legacy')).toBeTruthy()
+  })
+})

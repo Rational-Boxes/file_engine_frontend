@@ -25,22 +25,32 @@ describe('adminService', () => {
     vi.clearAllMocks()
   })
 
-  it('maps storage usage', async () => {
+  it('maps the workspace storage classes (F4)', async () => {
     get.mockResolvedValue({
-      data: { total_space: 1000, used_space: 250, available_space: 750, usage_percentage: 25 },
+      data: {
+        active: { bytes: 150, files: 2, versions: 3 },
+        deleted: { bytes: 20, files: 1, versions: 1 },
+        renditions: { bytes: 9, files: 4, versions: 4 },
+        measured_at: 1796000000,
+      },
     })
     expect(await adminService.storageUsage()).toEqual({
-      totalSpace: 1000,
-      usedSpace: 250,
-      availableSpace: 750,
-      usagePercentage: 25,
+      active: { bytes: 150, files: 2, versions: 3 },
+      deleted: { bytes: 20, files: 1, versions: 1 },
+      renditions: { bytes: 9, files: 4, versions: 4 },
+      measuredAt: 1796000000,
     })
     expect(get).toHaveBeenCalledWith('/v1/storage')
   })
 
-  it('triggers a sync', async () => {
-    post.mockResolvedValue({ data: {} })
-    await adminService.triggerSync()
-    expect(post).toHaveBeenCalledWith('/v1/sync')
+  it('treats a missing class as empty rather than inventing figures', async () => {
+    get.mockResolvedValue({ data: { active: { bytes: 5, files: 1, versions: 1 } } })
+    const got = await adminService.storageUsage()
+    expect(got.deleted).toEqual({ bytes: 0, files: 0, versions: 0 })
+    expect(got.renditions).toEqual({ bytes: 0, files: 0, versions: 0 })
+  })
+
+  it('has no sync call any more (F3)', () => {
+    expect('triggerSync' in adminService).toBe(false)
   })
 })

@@ -34,7 +34,10 @@
       <template v-if="draft">
         <label>Subject<input v-model="draft.subject" /></label>
         <label>Body (HTML)<textarea v-model="draft.body" rows="10"></textarea></label>
-        <p class="muted">Placeholders: <code>{{ placeholderHint }}</code> and, for invites, <code>{{ invitePlaceholderHint }}</code>.</p>
+        <p class="muted placeholders">
+          This email accepts:
+          <template v-for="(p, i) in placeholders" :key="p"><code>{{ p }}</code><template v-if="i < placeholders.length - 1">{{ ' ' }}</template></template>
+        </p>
         <div class="row">
           <button class="btn" :disabled="busy" @click="saveTemplate">Save</button>
           <button class="btn ghost" :disabled="busy" @click="preview">Preview</button>
@@ -62,10 +65,6 @@ import { errorMessage } from '@/services/apiClient'
 const auth = useAuthStore()
 const isAdmin = computed(() => auth.hasAccessLevel('admin'))
 
-// Literal placeholder hints (kept in the script so the template compiler doesn't
-// treat the {{ }} as interpolation).
-const placeholderHint = '{{display_name}} {{email}} {{tenant}} {{roles}} {{inviter}}'
-const invitePlaceholderHint = '{{invite_link}} {{expires}}'
 const error = ref('')
 const busy = ref(false)
 
@@ -96,6 +95,13 @@ const draft = ref<{ subject: string; body: string } | null>(null)
 const previewHtml = ref('')
 const previewSubject = ref('')
 const tmplMsg = ref('')
+
+// What the selected email accepts, from the server (F5). Save refuses anything
+// else, so a hard-coded list offered placeholders that most emails reject.
+// Built here, not in the template, so the compiler doesn't read {{ }} as
+// interpolation.
+const placeholders = computed(() =>
+  (templates.value.find((x) => x.kind === tmplKind.value)?.placeholders ?? []).map((p) => `{{${p}}}`))
 
 onMounted(() => {
   if (isAdmin.value) loadTemplates()
@@ -144,7 +150,8 @@ const preview = wrap(async () => {
   previewHtml.value = r.body
 })
 const sendTest = wrap(async () => {
-  await ldapAdminService.testTemplate(tmplKind.value)
+  // The draft on screen, validated by the server as Save would (F5).
+  await ldapAdminService.testTemplate(tmplKind.value, draft.value ?? undefined)
   tmplMsg.value = 'Test sent ✓'
 })
 </script>

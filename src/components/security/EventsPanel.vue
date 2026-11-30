@@ -32,7 +32,7 @@
             <td>{{ r.action }}</td>
             <td><span class="oc" :class="r.outcome">{{ r.outcome }}</span></td>
             <td class="actor">{{ r.actor }}</td>
-            <td class="tgt">{{ r.target_name || r.target_uid || '—' }}</td>
+            <td class="tgt" :title="r.target_uid || ''">{{ r.target_name || names.label(r.target_uid) || r.target_uid || '—' }}</td>
           </tr>
           <tr v-if="!visibleEvents.length"><td colspan="6" class="muted empty">Waiting for activity…</td></tr>
         </tbody>
@@ -45,10 +45,13 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { auditService, type AuditRow } from '@/services/auditService'
 import { useAuthStore } from '@/stores/auth'
+import { useAuditNames } from '@/composables/useAuditNames'
 
 const auth = useAuthStore()
 
 const eventFeed = ref<AuditRow[]>([])
+// File and folder names, resolved as the viewer (F15); cached for the page's life.
+const names = useAuditNames()
 // Feed polls carry feed=1 and the server leaves audit_read rows out of the feed.
 // Hiding the viewer's own audit_read rows here too is kept for a server that
 // predates that: it only ever removes self-referential noise.
@@ -67,6 +70,7 @@ async function refreshEvents() {
   if (eventsPaused.value) return
   try {
     eventFeed.value = (await auditService.query({ tenant: auth.tenant ?? '', page: 0, page_size: 30, feed: 1 })).rows
+    names.resolve(eventFeed.value.map((r) => r.target_uid))
   } catch {
     /* keep the last feed on a transient error */
   }

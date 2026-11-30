@@ -27,7 +27,7 @@
             <td class="ts">{{ fmtTs(i.ts) }}</td>
             <td>{{ i.rule_id }}</td>
             <td><span class="sev" :class="i.severity">{{ i.severity }}</span></td>
-            <td class="actor"><button class="link" @click="auditForActor(i.actor)">{{ i.actor || i.group_key }}</button></td>
+            <td class="actor"><button class="link" :title="`Show these events in the Audit tab`" @click="auditForIncident(i)">{{ i.actor || i.group_key }}</button></td>
             <td>{{ i.match_count }}</td>
             <td class="outcome">
               {{ incidentOutcome(i) }}<span v-if="i.dry_run && i.action_taken !== 'would_disable'" class="muted"> (dry-run)</span>
@@ -46,13 +46,16 @@
       <button class="btn" @click="newRule">New rule</button>
     </div>
     <ul class="list">
-      <li v-for="r in rules" :key="r.id">
-        <span class="grow"><strong>{{ r.id }}</strong> <span class="muted">{{ r.description }}</span></span>
-        <span class="sev" :class="r.severity">{{ r.severity }}</span>
-        <span class="badge">{{ r.response }}<span v-if="r.dry_run"> · dry-run</span><span v-if="r.response === 'auto_disable' && !autoDisableEnforced"> · not enforced</span></span>
-        <label class="chk"><input type="checkbox" :checked="r.enabled" @change="toggleRuleEnabled(r)" /> on</label>
-        <button class="link" @click="editRule(r)">Edit</button>
-        <button class="link danger" @click="removeRule(r.id)">Delete</button>
+      <!-- Switched-off rules stay listed, greyed, so they can be switched back
+           on (F14). A built-in rule nobody changed has nothing to reset. -->
+      <li v-for="e in rules" :key="e.rule.id" :class="{ off: !e.enabled }">
+        <span class="grow"><strong>{{ e.rule.id }}</strong> <span class="muted">{{ e.rule.description }}</span></span>
+        <span class="sev" :class="e.rule.severity">{{ e.rule.severity }}</span>
+        <span class="badge">{{ e.rule.response }}<span v-if="e.rule.dry_run"> · dry-run</span><span v-if="e.rule.response === 'auto_disable' && !autoDisableEnforced"> · not enforced</span></span>
+        <label class="chk"><input type="checkbox" :checked="e.enabled" @change="toggleRuleEnabled(e)" /> on</label>
+        <button class="link" @click="editRule(e.rule)">Edit</button>
+        <button v-if="e.origin === 'override'" class="link" @click="removeRule(e.rule.id)">Reset to built-in</button>
+        <button v-else-if="e.origin === 'custom'" class="link danger" @click="removeRule(e.rule.id)">Delete</button>
       </li>
       <li v-if="securityLoaded && !rules.length" class="muted">No rules configured.</li>
     </ul>
@@ -113,12 +116,12 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { securityService, type Incident, type SecurityRule, type ValidateResult } from '@/services/securityService'
+import { securityService, type Incident, type ListedRule, type SecurityRule, type ValidateResult } from '@/services/securityService'
 import { useAuthStore } from '@/stores/auth'
 import { errorMessage } from '@/services/apiClient'
-import { blankRule, incidentOutcome, normaliseRule, removedRoles } from './securityRules'
+import { blankRule, incidentAuditFilter, incidentOutcome, normaliseRule, removedRoles, type AuditJump } from './securityRules'
 
-const emit = defineEmits<{ (e: 'jump-to-audit', actor: string): void }>()
+const emit = defineEmits<{ (e: 'jump-to-audit', filter: AuditJump): void }>()
 
 const auth = useAuthStore()
 
@@ -137,7 +140,7 @@ const responseOptions = computed(() =>
   RESPONSES.filter((r) => r !== 'auto_disable' || autoDisableEnforced.value || editing.value?.response === 'auto_disable'))
 const GROUP_BYS = ['actor', 'source_addr', 'tenant']
 const incidents = ref<Incident[]>([])
-const rules = ref<SecurityRule[]>([])
+const rules = ref<ListedRule[]>([])
 const securityLoaded = ref(false)
 const editing = ref<SecurityRule | null>(null)
 const rawMode = ref(false)
@@ -177,7 +180,8 @@ const loadSecurity = wrap(async () => {
   const t = auth.tenant ?? ''
   incidents.value = await securityService.incidents(t)
   const view = await securityService.rules(t)
-  rules.value = view.effective
+  // `listed` includes switched-off rules; an older server sends only what is on.
+  rules.value = view.listed ?? view.effective.map((r) => ({ rule: r, enabled: r.enabled !== false, origin: 'custom' as const }))
   autoDisableEnforced.value = view.capabilities?.auto_disable === true
 })
 const ackIncident = (id: number) => wrap(async () => {
@@ -261,9 +265,9 @@ const removeRule = (id: string) => wrap(async () => {
   await securityService.deleteRule(id, auth.tenant ?? '')
   await loadSecurity()
 })()
-const toggleRuleEnabled = (r: SecurityRule) => wrap(async () => {
+const toggleRuleEnabled = (e: ListedRule) => wrap(async () => {
   // Normalised too: a rule stored before the '' -> null fix is re-saved clean.
-  const { rule, errors } = normaliseRule({ ...r, enabled: !r.enabled })
+  const { rule, errors } = normaliseRule({ ...e.rule, enabled: !e.enabled })
   if (errors.length) {
     error.value = errors.join('; ')
     return
@@ -276,10 +280,10 @@ const validateEditing = wrap(async () => {
   if (!r) return
   validateResult.value = await securityService.validate(r, auth.tenant ?? '')
 })
-// Jump from an incident to its evidence in the Audit tab (handled by the parent view).
-function auditForActor(actor: string | null) {
-  if (!actor) return
-  emit('jump-to-audit', actor)
+// Jump from an incident to its evidence in the Audit tab (handled by the parent
+// view): the rule's grouping field and value, over its window (F16).
+function auditForIncident(i: Incident) {
+  emit('jump-to-audit', incidentAuditFilter(i))
 }
 </script>
 
@@ -293,6 +297,8 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .chk { display: flex; gap: 10px; flex-wrap: wrap; font-size: 13px; align-items: center; }
 .list { list-style: none; padding: 0; margin: 4px 0; }
 .list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-top: 1px solid var(--border); }
+.list li.off { opacity: .55; }
+.list li.off strong::after { content: " (off)"; font-weight: normal; color: var(--muted); }
 .grow { flex: 1; text-align: left; }
 .muted { color: var(--muted); font-size: 12px; }
 .badge { font-size: 10px; background: #dbeafe; color: #1e40af; padding: 1px 6px; border-radius: 999px; }
