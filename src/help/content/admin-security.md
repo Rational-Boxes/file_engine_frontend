@@ -123,7 +123,8 @@ A set of built-in rules is always present. They watch for:
 - many share-link refusals from one address (someone hunting for links).
 
 Each rule's line shows its severity, its response, and an **on** box. Untick
-**on** to switch a rule off. Once it is off, it no longer appears in this list.
+**on** to switch a rule off. A rule that is off stays in the list, greyed and
+marked **(off)**, and does nothing until you tick **on** again.
 
 ### Making or changing a rule
 
@@ -165,9 +166,10 @@ activity you know happened means the rule will not catch it. A very large count
 means it will bury you in incidents. It checks exactly the rule you are about to
 save.
 
-**Delete** removes a rule you added. If you changed a built-in rule, deleting it
-puts the original back. A built-in rule you never changed cannot be deleted;
-switch it off instead.
+**Delete** removes a rule you added. A built-in rule you have changed shows
+**Reset to built-in** instead, which throws your changes away and puts the
+original back. A built-in rule you never changed has neither button; switch it
+off instead.
 
 ### Responses
 
