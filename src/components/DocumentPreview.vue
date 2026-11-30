@@ -458,6 +458,7 @@ import ShadowHtml from '@/components/ShadowHtml.vue'
 // pdfjs-dist library internally, so the library loads only when a PDF is shown —
 // the same lazy posture as the xeokit 3D SDK (loaded inside Model3DViewer).
 import PdfViewer from '@/components/PdfViewer.vue'
+import { isRangeSource, openPdfSource, rangeSourceUid, releasePdfSource } from '@/services/pdfRangeSource'
 import ThreadPanel from '@/components/ThreadPanel.vue'
 import DiffPageViewer from '@/components/DiffPageViewer.vue'
 import VersionPairPicker from '@/components/VersionPairPicker.vue'
@@ -927,7 +928,7 @@ async function openMedia() {
     opening.value = true
     error.value = ''
     try {
-      pdfUrl.value = await renditionObjectUrl(pdfUid, 'application/pdf')
+      pdfUrl.value = await openPdfSource(pdfUid)
     } catch (e) {
       error.value = errorMessage(e, 'Failed to open document')
     } finally {
@@ -1074,6 +1075,10 @@ async function downloadPdf() {
       const bytes = await pdfViewerRef.value.saveBytes()
       href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
       revoke = true
+    } else if (isRangeSource(href)) {
+      // Read by ranges, so the bytes are not all here: let the browser stream
+      // the file to disk through a download ticket instead.
+      href = await fileService.downloadUrl(rangeSourceUid(href))
     }
     const a = document.createElement('a')
     a.href = href
@@ -1159,7 +1164,7 @@ async function onShowMarkup(markup: CommentMarkup, commentId: string) {
   closeDiffView() // the substitutes are mutually exclusive
   error.value = ''
   try {
-    markupUrl.value = await renditionObjectUrl(markup.renditionUid, 'application/pdf')
+    markupUrl.value = await openPdfSource(markup.renditionUid)
     markupView.value = markup
     activeMarkupCommentId.value = commentId // highlight the source comment
   } catch (e) {
@@ -1466,7 +1471,7 @@ function closeMarkupView2() {
 
 function closeMarkupUrl() {
   if (markupUrl.value) {
-    revokeRenditionUrl(markupUrl.value)
+    releasePdfSource(markupUrl.value)
     markupUrl.value = ''
   }
 }
@@ -1492,7 +1497,7 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', onFullscr
 
 function closeMedia() {
   if (pdfUrl.value) {
-    revokeRenditionUrl(pdfUrl.value)
+    releasePdfSource(pdfUrl.value)
     pdfUrl.value = ''
   }
   if (videoUrl.value) {
@@ -1537,9 +1542,9 @@ async function selectExtraction(index: number) {
   const pdf = findMarkupPdf(e, extractVersion.value, renditionChildren)
   if (pdf) {
     try {
-      const url = await renditionObjectUrl(pdf.uid, 'application/pdf')
+      const url = await openPdfSource(pdf.uid)
       if (extractions.value[extractIndex.value] === e) extractUrl.value = url
-      else revokeRenditionUrl(url)
+      else releasePdfSource(url)
     } catch {
       /* pruned meanwhile: the plain document stands in, beside the values */
     }
@@ -1574,7 +1579,7 @@ function selectExtractedTab() {
 
 function closeExtractUrl() {
   if (extractUrl.value) {
-    revokeRenditionUrl(extractUrl.value)
+    releasePdfSource(extractUrl.value)
     extractUrl.value = ''
   }
   extractMarks.value = {}
@@ -1582,9 +1587,17 @@ function closeExtractUrl() {
 }
 
 // The marked-up copy as shown (the viewer's ⬇ on the Extracted data tab).
-function downloadExtracted() {
-  const href = extractSrc.value
+async function downloadExtracted() {
+  let href = extractSrc.value
   if (!href) return
+  if (isRangeSource(href)) {
+    try {
+      href = await fileService.downloadUrl(rangeSourceUid(href))
+    } catch (e) {
+      error.value = errorMessage(e, 'Failed to download')
+      return
+    }
+  }
   const stem = (props.name || props.uid).replace(/\.[^./\\]+$/, '')
   const a = document.createElement('a')
   a.href = href

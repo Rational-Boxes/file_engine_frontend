@@ -27,7 +27,9 @@
   as the xeokit 3D SDK.
 
   Contract:
-    props   src (blob/object URL), editable (enable markup tools), fullWidth (sizing)
+    props   src (blob/object URL, or an `fe-range:` handle from openPdfSource — then
+            the document is read by byte ranges, page by page), editable (enable
+            markup tools), fullWidth (sizing)
     emits   ready | error(msg) | dirty(boolean, has unsaved markup) | download (toolbar)
     exposes saveBytes(): Promise<Uint8Array>   — the edited PDF (annotations baked in)
             hasEdits(): boolean
@@ -84,6 +86,12 @@
 
 <script setup lang="ts">
 import { ref, watch, onBeforeUnmount, onMounted } from 'vue'
+import {
+  RANGE_CHUNK,
+  createRangeTransport,
+  isRangeSource,
+  type RangeTransportCtor,
+} from '@/services/pdfRangeSource'
 
 // pdfjs-dist is heavy, so it is dynamic-imported on first render (see ensureLib):
 // the library, its viewer components, CSS, and worker land in their own chunk,
@@ -276,15 +284,36 @@ async function loadDoc() {
     // Arial on a Mac) for identical output on every platform, which is what a
     // viewer with position-anchored markup needs.
     const base = import.meta.env.BASE_URL // always ends in '/'
-    loadingTask = lib!.getDocument({
-      url: props.src,
+    const common = {
       standardFontDataUrl: `${base}pdfjs/standard_fonts/`,
       cMapUrl: `${base}pdfjs/cmaps/`,
       cMapPacked: true,
       iccUrl: `${base}pdfjs/iccs/`,
       wasmUrl: `${base}pdfjs/wasm/`,
       useSystemFonts: false,
-    })
+    }
+    if (isRangeSource(props.src)) {
+      // Read by byte ranges: PDF.js asks for what the visible pages need and no
+      // more (disableAutoFetch), through the app's own authenticated client.
+      // Saving markup (saveDocument) still pulls the rest when it needs it.
+      const made = createRangeTransport(
+        lib!.PDFDataRangeTransport as unknown as RangeTransportCtor, props.src, {
+          onError: (m) => {
+            err.value = m
+            emit('error', m)
+          },
+        })
+      if (!made) throw new Error('The document is no longer open; reload it')
+      loadingTask = lib!.getDocument({
+        ...common,
+        range: made.transport as any,
+        rangeChunkSize: RANGE_CHUNK,
+        disableAutoFetch: true,
+        disableStream: true,
+      })
+    } else {
+      loadingTask = lib!.getDocument({ ...common, url: props.src })
+    }
     pdfDoc = await loadingTask.promise
     // The canonical "the user changed the markup" signal: annotationStorage fires
     // onSetModified when an editor edit lands. (There is no annotationeditor*changed
