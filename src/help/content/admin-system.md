@@ -145,7 +145,8 @@ and goes back to the built-in one. The password-reset email is not on this tab
 and cannot be changed here.
 
 Placeholders use **double** braces, like `{{tenant}}`. Each email accepts only
-its own set, and **Save** refuses any other placeholder:
+its own set, listed under the editor as **This email accepts**, and **Save**
+refuses any other placeholder:
 
 | Email | Placeholders it accepts |
 | --- | --- |
@@ -158,10 +159,10 @@ Keep the link or code placeholder in its email. Without `{{invite_link}}` the
 new person has no way to set a password, and without `{{code}}` the code emails
 are useless.
 
-**Preview** shows your unsaved edits filled in with made-up sample details.
-**Send test to me** emails the **saved** version to your own address, with
-`[test]` at the start of the subject. The sample details have no code or
-sender, so `{{code}}`, `{{sender}}` and `{{sent_at}}` come out blank in both.
+**Preview** shows your unsaved edits filled in with made-up sample details,
+including a sample code, sender and time. **Send test to me** emails what is on
+screen, unsaved edits included, to your own address, with `[test]` at the start
+of the subject. It checks the placeholders first, as **Save** does.
 
 ### Event notifications
 
