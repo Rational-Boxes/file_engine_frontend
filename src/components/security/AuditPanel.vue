@@ -64,8 +64,8 @@
               <td><span class="oc" :class="r.outcome">{{ r.outcome }}</span></td>
               <td class="actor">{{ r.actor }}</td>
               <td class="tgt">
-                <span class="tname" :title="r.target_name || r.target_uid || ''">{{ r.target_name || r.target_uid || '—' }}</span>
-                <span v-if="r.target_name && r.target_uid" class="tuid" :title="r.target_uid">{{ r.target_uid }}</span>
+                <span class="tname" :title="targetName(r) || r.target_uid || ''">{{ targetName(r) || r.target_uid || '—' }}</span>
+                <span v-if="targetName(r) && r.target_uid" class="tuid" :title="r.target_uid">{{ r.target_uid }}</span>
               </td>
               <td class="muted">{{ r.source_addr || r.source_iface || '—' }}</td>
             </tr>
@@ -73,7 +73,7 @@
               <td colspan="7">
                 <dl>
                   <div><dt>seq</dt><dd>{{ r.seq }}</dd></div>
-                  <div><dt>target</dt><dd><span v-if="r.target_name">{{ r.target_name }} · </span>{{ r.target_uid || '—' }} <span class="muted">{{ r.target_type }}</span></dd></div>
+                  <div><dt>target</dt><dd><span v-if="targetName(r)">{{ targetName(r) }} · </span>{{ r.target_uid || '—' }} <span class="muted">{{ r.target_type }}</span></dd></div>
                   <div><dt>roles</dt><dd>{{ r.actor_roles.join(', ') || '—' }}</dd></div>
                   <div><dt>source</dt><dd>{{ r.source_iface || '—' }} {{ r.source_addr || '' }}</dd></div>
                   <div v-if="r.request_id"><dt>request id</dt><dd>{{ r.request_id }}</dd></div>
@@ -101,6 +101,7 @@ import { auditService, type AuditRow, type ChainResult } from '@/services/auditS
 import { useAuthStore } from '@/stores/auth'
 import { errorMessage } from '@/services/apiClient'
 import { localToIso } from '@/utils/auditTime'
+import { useAuditNames } from '@/composables/useAuditNames'
 
 const props = withDefaults(defineProps<{ initialActor?: string }>(), { initialActor: '' })
 
@@ -113,6 +114,9 @@ const AUDIT_CATEGORIES = ['access', 'mutate', 'permission', 'user', 'auth', 'adm
 const AUDIT_OUTCOMES = ['ok', 'denied', 'error']
 const auditFilters = reactive({ actor: '', target_uid: '', category: '', action: '', outcome: '', from: '', to: '' })
 const auditRows = ref<AuditRow[]>([])
+// Names for file and folder targets, resolved as the viewer (F15).
+const auditNames = useAuditNames()
+const targetName = (r: AuditRow) => r.target_name || auditNames.label(r.target_uid)
 const auditPage = ref(0)
 const auditPageSize = ref(50)
 const auditLoaded = ref(false)
@@ -150,6 +154,7 @@ const loadAudit = wrap(async () => {
     page: auditPage.value, page_size: auditPageSize.value,
   })
   auditRows.value = res.rows
+  auditNames.resolve(res.rows.map((r) => r.target_uid))
   selectedRow.value = null
 })
 function searchAudit() {

@@ -39,7 +39,10 @@ recorded as well, but as one entry rather than one per refresh (see **Events**
 below).
 
 File and folder **names** are deliberately not kept in the log, only their
-identifiers. That way a name never outlives the file it belonged to.
+identifiers. That way a name never outlives the file it belonged to. The page
+looks the names up as you view it, using your own permissions, and shows each
+one in **target** with its identifier underneath. An item you cannot open, or
+that has since been erased, shows **(no longer available)**.
 
 ## Audit
 
