@@ -79,14 +79,20 @@ anyone who opens it early sees "still being prepared" until the copy is ready.
 
 ### Sending it
 
-As with every share link, **the link is not emailed for you**, and **it is shown
-only once**. Copy it before you close the panel. Alongside it you get:
+As with every share link, **the link is not emailed for you**. Alongside it you
+get:
 
 - **For an email.** A still image of the video that links to the player, ready
   to paste into an HTML email.
 - **Embed on a website.** Shown only if you listed sites that may embed it. It
   gives a one-line web component, a plain iframe, and an oEmbed address for
   WordPress, Notion and similar.
+
+To get the link, the email HTML or the embed code back later, open the Share tab
+on the video and choose **Link & embed code** next to the link. You get the same
+address, so anything you already sent or embedded still works. See
+[sending files outside your organisation](#share-links) for links made before
+this was possible.
 
 ## What the viewer sees
 
