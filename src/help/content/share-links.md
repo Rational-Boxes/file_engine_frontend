@@ -70,9 +70,19 @@ This is deliberate: the message is more convincing coming from you, and you ofte
 have context to add. It also means **the link is only as private as the way you
 send it** — think about that if the contents are sensitive.
 
-**The link is shown once.** Copy it before you close the dialog. If you lose it,
-revoke the link and make a new one; nobody can recover it for you, including your
-administrator. That is a property of how it is stored, not a policy.
+### Getting a link back
+
+If you close the panel without copying the link, open the Share tab on the item
+and choose **Show link** next to it (**Link & embed code** for a video). This
+works only for you, the person who made the link; your administrator cannot see
+it. It also works only while the link still works: an expired, used-up or
+revoked link has nothing to show.
+
+Links made before this was possible were stored in a way that cannot be read
+back. For those, **Show link** offers to **make a new address**. The link keeps
+its recipients, limits and history, but the old address, and any email or embed
+that uses it, **stops working at once**. Send the new one to everyone who should
+still have access.
 
 ## What the recipient sees
 

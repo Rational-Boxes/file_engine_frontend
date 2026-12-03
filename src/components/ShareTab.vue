@@ -37,6 +37,17 @@
           <button class="share-btn" @click="toggle(l.link_uid)">
             {{ expanded === l.link_uid ? 'Hide' : 'Who / activity' }}
           </button>
+          <!-- The URL (and email/embed code) again. Only while the link can
+               still work: a dead link's address opens nothing. -->
+          <button
+            v-if="canReopen(l)"
+            class="share-btn"
+            data-test="reopen"
+            :disabled="reopening === l.link_uid"
+            @click="reopen(l)"
+          >
+            {{ l.kind === ShareKind.MEDIA ? 'Link & embed code' : 'Show link' }}
+          </button>
           <!--
             Once a link is revoked there is nothing left for this to do — the
             server answers `changed: false` — so the button is removed rather
@@ -76,11 +87,24 @@
     </div>
 
     <!-- ── the created link, shown once ───────────────────────────────── -->
-    <div v-if="created" class="share-created">
-      <h3>Your link is ready</h3>
-      <p class="share-once">
+    <div v-if="created" ref="createdPanel" class="share-created" data-test="created-panel">
+      <h3>{{ createdHow === 'reopened' ? 'Your link' : createdHow === 'reissued' ? 'Your new link' : 'Your link is ready' }}</h3>
+      <p v-if="createdHow === 'reissued'" class="share-once" data-test="reissued-note">
+        This is a new address. The old one no longer works — send this to
+        everyone who should still have access, and replace any embed.
+      </p>
+      <p v-else-if="createdHow === 'reopened'" class="muted" data-test="reopened-note">
+        The same address you created — anything you already sent still works.
+      </p>
+      <!-- Keyed on `revealable`, not `secret_shown_once`: an older service
+           sends neither the new flag nor a reveal route, and must keep the
+           warning. -->
+      <p v-if="!created.revealable" class="share-once">
         This is the only time this link is shown — it is not stored anywhere we
         can read it back.
+      </p>
+      <p v-else-if="createdHow === 'new'" class="muted" data-test="revealable-note">
+        You can show this link and its code again later from “Links on this item”.
       </p>
       <div class="share-url">
         <input :value="created.url" readonly @focus="selectAll" />
@@ -351,15 +375,26 @@
       @confirm="confirmRevoke"
       @cancel="revokeTarget = null"
     />
+    <!-- Reopening a link minted before links were kept: the only way back is a
+         new address, which strands every copy already sent. Say that first. -->
+    <ConfirmModal
+      :open="reissueTarget !== null"
+      title="Make a new address for this link?"
+      :message="reissueMessage"
+      confirm-label="Make a new address"
+      :danger="true"
+      @confirm="confirmReissue"
+      @cancel="reissueTarget = null"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
 import { shareStatusLabel } from '@/services/shareStatus'
 import HelpIcon from '@/components/HelpIcon.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import {
-  ShareKind, shareService,
+  ShareKind, shareService, canWidenLink,
   type CreatedShareLink, type ShareLink, type ShareKindValue, type ShareStatus,
 } from '@/services/shareService'
 import { errorMessage } from '@/services/apiClient'
@@ -384,6 +419,13 @@ const busy = ref(false)
 const recipientInput = ref('')
 const expanded = ref<string | null>(null)
 const revokeTarget = ref<ShareLink | null>(null)
+const reissueTarget = ref<ShareLink | null>(null)
+/** How the panel's link came to be on screen: changes what it promises. */
+const createdHow = ref<'new' | 'reopened' | 'reissued'>('new')
+const createdPanel = ref<HTMLElement | null>(null)
+const reopening = ref<string | null>(null)
+/** links.reveal / links.reissue from /capabilities; null = an older service. */
+const linkCaps = ref<{ reveal: boolean; reissue: boolean } | null>(null)
 
 const form = ref({
   kind: (props.isFolder ? ShareKind.FOLDER : ShareKind.FILE) as ShareKindValue,
@@ -490,6 +532,7 @@ async function loadCapabilities() {
   // Off unless advertised: an older service ignores no_expiry and would mint
   // a default-TTL link while the creator thinks it lasts forever.
   noExpiryAllowed.value = caps?.expiry?.no_expiry === true
+  linkCaps.value = caps?.links ?? null
   if (!noExpiryAllowed.value && form.value.ttl_days === NO_EXPIRY) form.value.ttl_days = 7
   if (!isMediaFile.value) return
   mediaCaps.value = caps?.media ?? null   // no media block: no media branch
@@ -628,6 +671,7 @@ async function create() {
         : {}),
     }
     created.value = await shareService.create(props.resourceUid, body)
+    createdHow.value = 'new'
     recipientInput.value = ''
     confirmPublic.value = false
     await load()
@@ -640,6 +684,59 @@ async function create() {
 
 function toggle(uid: string) {
   expanded.value = expanded.value === uid ? null : uid
+}
+
+function canReopen(l: ShareLink): boolean {
+  return !!(linkCaps.value?.reveal || linkCaps.value?.reissue) && canWidenLink(l.status)
+}
+
+async function showCreated(c: CreatedShareLink, how: 'reopened' | 'reissued') {
+  created.value = c
+  createdHow.value = how
+  await nextTick()
+  createdPanel.value?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+}
+
+/** Show a link's URL and code again; a link minted before secrets were kept
+ *  comes back 409 not_recoverable, and the way on is a new address. */
+async function reopen(l: ShareLink) {
+  error.value = ''
+  reopening.value = l.link_uid
+  try {
+    await showCreated(await shareService.reveal(l.link_uid), 'reopened')
+  } catch (e) {
+    const r = (e as { response?: { status?: number; data?: { detail?: { error?: string } } } }).response
+    if (r?.status === 409 && r.data?.detail?.error === 'not_recoverable' && linkCaps.value?.reissue) {
+      reissueTarget.value = l
+    } else if (r?.status === 404 || r?.status === 405) {
+      error.value = 'This share service cannot show links again yet.'
+    } else {
+      error.value = errorMessage(e, 'Could not show the link')
+    }
+  } finally {
+    reopening.value = null
+  }
+}
+
+const reissueMessage = computed(() => {
+  const l = reissueTarget.value
+  if (!l) return ''
+  return `This ${kindLabel(l.kind).toLowerCase()} link was created before links could be`
+    + ' shown again, so its address cannot be recovered. A new address can be made:'
+    + ' recipients, limits and history stay the same, but the old address — and any'
+    + ' email or embed that uses it — stops working immediately.'
+})
+
+async function confirmReissue() {
+  const l = reissueTarget.value
+  reissueTarget.value = null
+  if (!l) return
+  try {
+    await showCreated(await shareService.reissue(l.link_uid), 'reissued')
+    await load()
+  } catch (e) {
+    error.value = errorMessage(e, 'Could not make a new address')
+  }
 }
 
 function askRevoke(l: ShareLink) {
@@ -689,6 +786,7 @@ watch(() => props.resourceUid, () => {
   // Or the dialog would still be open over a different file, aimed at a link
   // that is no longer on screen.
   revokeTarget.value = null
+  reissueTarget.value = null
   void load()
 }, { immediate: true })
 </script>

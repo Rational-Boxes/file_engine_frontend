@@ -100,15 +100,20 @@ export interface ShareLink {
 }
 
 /**
- * The creation response, and the ONLY time the URL exists.
+ * A link together with its secret-bearing URL: the creation response, or a
+ * later reveal/reissue of it.
  *
- * The service stores `sha256(secret)` and nothing else, so this cannot be
- * fetched again — the UI has to say so unmistakably rather than letting someone
- * assume they can come back for it.
+ * Where the deployment seals secrets (`revealable`), the creator can come back
+ * for it with `reveal`. Otherwise (`secret_shown_once`) this is the only time
+ * the URL exists and the UI has to say so unmistakably.
  */
 export interface CreatedShareLink extends ShareLink {
   url: string
-  secret_shown_once: true
+  secret_shown_once: boolean
+  /** The creator can show this link again later. Absent on an older service. */
+  revealable?: boolean
+  /** Set on a reissue: the previous address no longer works. */
+  reissued?: boolean
   member_count?: number
   worst_case_egress_bytes?: number | null
   skipped?: string[]
@@ -192,6 +197,13 @@ export interface ShareCapabilities {
     no_expiry: boolean
     max_ttl_days: number
     default_ttl_days: number
+  }
+  /** Absent on a share_service that cannot reopen links. `reveal`: links
+   *  minted now can be shown again; `reissue`: any live link can get a new
+   *  address (the only way back for links minted before sealing). */
+  links?: {
+    reveal: boolean
+    reissue: boolean
   }
   media: {
     available: boolean
@@ -337,6 +349,20 @@ export const shareService = {
   },
 
   /** Revoke. Idempotent — revoking an already-revoked link is a success. */
+  /** The link's URL (and media address) again — creator only, audited.
+   *  Rejects 409 `not_recoverable` for a link minted before sealing; the
+   *  answer to that is `reissue`. */
+  async reveal(linkUid: string): Promise<CreatedShareLink> {
+    const { data } = await shareClient.post(`/v1/links/${linkUid}/reveal`)
+    return data
+  },
+
+  /** A new address for a live link; the old one stops working at once. */
+  async reissue(linkUid: string): Promise<CreatedShareLink> {
+    const { data } = await shareClient.post(`/v1/links/${linkUid}/reissue`)
+    return data
+  },
+
   async revoke(linkUid: string): Promise<void> {
     await shareClient.delete(`/v1/links/${linkUid}`)
   },
