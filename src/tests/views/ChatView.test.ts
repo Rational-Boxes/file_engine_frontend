@@ -15,6 +15,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { defineComponent, h, KeepAlive, ref } from 'vue'
 import type { ChatHandlers } from '@/services/chatService'
 
 const { sendMock, closeMock } = vi.hoisted(() => ({ sendMock: vi.fn(), closeMock: vi.fn() }))
@@ -43,6 +44,19 @@ const { listApps, getRun } = vi.hoisted(() => ({
   listApps: vi.fn(async () => []),
   getRun: vi.fn(),
 }))
+// A pass-through spy, so tests can count Markdown conversions.
+const { mdSpy } = vi.hoisted(() => ({ mdSpy: vi.fn() }))
+vi.mock('@/utils/markdown', async () => {
+  const actual = await vi.importActual<typeof import('@/utils/markdown')>('@/utils/markdown')
+  return {
+    ...actual,
+    renderMarkdown: (src: string, opts?: Parameters<typeof actual.renderMarkdown>[1]) => {
+      mdSpy(src)
+      return actual.renderMarkdown(src, opts)
+    },
+  }
+})
+
 vi.mock('@/services/headlessService', () => ({
   headlessService: { listApplications: listApps, getRun },
 }))
@@ -52,6 +66,12 @@ import ShadowHtml from '@/components/ShadowHtml.vue'
 import FolderScopeDialog from '@/components/FolderScopeDialog.vue'
 
 const mountView = () => mount(ChatView, { global: { stubs: { AppNav: true, HelpIcon: true } } })
+
+// Streamed tokens reach the transcript on a short timer (batched), not per token.
+const streamTick = async () => {
+  await new Promise((r) => setTimeout(r, 300))
+  await flushPromises()
+}
 
 // Assistant answers render inside ShadowHtml's shadow root (style isolation), so
 // they're not visible to w.text()/w.find() — reach into the shadow root instead.
@@ -172,7 +192,7 @@ describe('ChatView', () => {
     expect(shadowHas(w, '.md.streaming')).toBe(true)
 
     handlers.onToken?.('partial')
-    await flushPromises()
+    await streamTick()
     // text is visible now → standalone caret gone, trailing caret via class
     expect(w.find('.caret').exists()).toBe(false)
     expect(shadowHas(w, '.md.streaming')).toBe(true)
@@ -215,7 +235,7 @@ describe('ChatView', () => {
 
     el.scrollTop = 0 // pretend layout shifted; streaming should re-pin
     handlers.onToken?.('streaming answer text')
-    await flushPromises()
+    await streamTick()
     expect(el.scrollTop).toBe(500)
   })
 
@@ -231,7 +251,7 @@ describe('ChatView', () => {
     el.scrollTop = 10
     await el.dispatchEvent(new Event('scroll'))
     handlers.onToken?.('a long streamed answer that would otherwise scroll')
-    await flushPromises()
+    await streamTick()
     expect(el.scrollTop).toBe(10) // stayed where the user left it
   })
 
@@ -413,5 +433,120 @@ describe('ChatView — headless runs', () => {
     await w.find('.run .back').trigger('click')
     expect(w.find('.run').exists()).toBe(false)
     expect(w.find('.composer').exists()).toBe(true)
+  })
+
+  // ── streaming cost: batched, memoised, suspended while hidden ──────────────
+  // A render per token, each converting every message, froze the whole SPA on
+  // a long answer — and kept doing so from <KeepAlive> after the user left.
+
+  it('batches a burst of tokens into one conversion, not one per token', async () => {
+    const w = mountView()
+    await flushPromises()
+    await w.find('input').setValue('q')
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    mdSpy.mockClear()
+    // Each WebSocket message is its own task — Vue's same-tick batching does
+    // not merge them, so deliver them that way.
+    for (let i = 0; i < 100; i++) {
+      handlers.onToken?.(`w${i} `)
+      await new Promise((r) => setTimeout(r, 0))
+    }
+    await streamTick()
+    expect(shadowText(w)).toContain('w99')
+    expect(mdSpy.mock.calls.length).toBeLessThanOrEqual(15)
+  })
+
+  it('does not re-convert finished messages while a new answer streams', async () => {
+    const w = mountView()
+    await flushPromises()
+    await w.find('input').setValue('first')
+    await w.find('form').trigger('submit')
+    handlers.onToken?.('FIRST-ANSWER body')
+    handlers.onDone?.()
+    await flushPromises()
+    await w.find('input').setValue('second')
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    mdSpy.mockClear()
+    for (let i = 0; i < 3; i++) {
+      handlers.onToken?.(`part${i} `)
+      await streamTick()
+    }
+    expect(shadowText(w)).toContain('part2')
+    expect(mdSpy.mock.calls.some(([src]) => String(src).includes('FIRST-ANSWER'))).toBe(false)
+  })
+
+  it('finishes the answer whole on done, without waiting for the next flush', async () => {
+    const w = mountView()
+    await flushPromises()
+    await w.find('input').setValue('q')
+    await w.find('form').trigger('submit')
+    handlers.onToken?.('the whole ')
+    handlers.onToken?.('answer')
+    handlers.onDone?.()
+    await flushPromises()
+    expect(shadowText(w)).toContain('the whole answer')
+  })
+
+  describe('inside <KeepAlive> (how the app mounts it)', () => {
+    function mountKept() {
+      const showChat = ref(true)
+      const Other = defineComponent({ name: 'FilesStandIn', render: () => h('div', 'files view') })
+      const Host = defineComponent({
+        setup: () => () => h(KeepAlive, null, [showChat.value ? h(ChatView) : h(Other)]),
+      })
+      const w = mount(Host, { global: { stubs: { AppNav: true, HelpIcon: true } } })
+      return { w, showChat }
+    }
+
+    it('stops redrawing while hidden, and shows everything that arrived on return', async () => {
+      const { w, showChat } = mountKept()
+      await flushPromises()
+      await w.find('input').setValue('q')
+      await w.find('form').trigger('submit')
+      handlers.onToken?.('before ')
+      await streamTick()
+      expect(shadowText(w)).toContain('before')
+
+      showChat.value = false // the user switches to Files
+      await flushPromises()
+      mdSpy.mockClear()
+      for (let i = 0; i < 200; i++) handlers.onToken?.(`away${i} `)
+      await streamTick()
+      await streamTick()
+      // The stream is still being received, but nothing is converted or drawn.
+      expect(mdSpy).not.toHaveBeenCalled()
+      expect(closeMock).not.toHaveBeenCalled()
+
+      showChat.value = true // back to the research chat
+      await flushPromises()
+      expect(shadowText(w)).toContain('away199')
+      expect(mdSpy.mock.calls.length).toBeLessThanOrEqual(2)
+
+      handlers.onToken?.('after')
+      await streamTick()
+      expect(shadowText(w)).toContain('away199 after')
+    })
+
+    it('an answer that finishes while hidden is complete on return', async () => {
+      const { w, showChat } = mountKept()
+      await flushPromises()
+      await w.find('input').setValue('q')
+      await w.find('form').trigger('submit')
+      showChat.value = false
+      await flushPromises()
+      handlers.onToken?.('done while ')
+      handlers.onToken?.('away')
+      handlers.onDone?.()
+      await flushPromises()
+      showChat.value = true
+      await flushPromises()
+      expect(shadowText(w)).toContain('done while away')
+      expect(shadowHas(w, '.md.streaming')).toBe(false)
+      expect((w.find('form button[type=submit]').element as HTMLButtonElement).disabled).toBe(true) // empty input
+      await w.find('input').setValue('next')
+      expect((w.find('form button[type=submit]').element as HTMLButtonElement).disabled).toBe(false) // not busy
+    })
   })
 })

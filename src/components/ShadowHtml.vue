@@ -41,6 +41,8 @@ const props = defineProps<{ html: string; streaming?: boolean; bare?: boolean }>
 const emit = defineEmits<{ (e: 'fileRef', uid: string): void }>()
 const host = ref<HTMLElement | null>(null)
 let root: ShadowRoot | null = null
+let body: HTMLDivElement | null = null
+let lastHtml: string | undefined
 
 // Delegated click handler on the shadow root: intercept clicks on file-reference
 // links (which would otherwise navigate to the placeholder `#` href) and surface
@@ -99,8 +101,20 @@ function render() {
     root.innerHTML = props.html || ''
     return
   }
-  const cls = props.streaming ? 'md streaming' : 'md'
-  root.innerHTML = `<style>${BASE}</style><div class="${cls}">${props.html || ''}</div>`
+  // The stylesheet and wrapper are built once; an update replaces only the
+  // content. While an answer streams this runs on every flush, and re-parsing
+  // the base stylesheet each time was pure overhead.
+  if (!body) {
+    const style = document.createElement('style')
+    style.textContent = BASE
+    body = document.createElement('div')
+    root.replaceChildren(style, body)
+  }
+  body.className = props.streaming ? 'md streaming' : 'md'
+  if (props.html !== lastHtml) {
+    body.innerHTML = props.html || ''
+    lastHtml = props.html
+  }
 }
 
 onMounted(render)

@@ -217,7 +217,7 @@ export default { name: 'ChatView' }
 </script>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
+import { ref, onMounted, onBeforeUnmount, onActivated, onDeactivated, watch, nextTick, toRaw } from 'vue'
 import AppNav from '@/components/AppNav.vue'
 import HelpIcon from '@/components/HelpIcon.vue'
 import { ChatSession, type ChatSendOptions, type ConsentRequest } from '@/services/chatService'
@@ -340,15 +340,71 @@ function scrollToBottom() {
   if (el && stick.value) el.scrollTop = el.scrollHeight
 }
 
-// Re-pin to the bottom after the next DOM update (a new/extended message).
-watch(messages, () => void nextTick(scrollToBottom), { deep: true })
+// Re-pin to the bottom after the next DOM update. A new message (or a whole
+// conversation loaded) changes the length; streamed text lands in flushTokens,
+// which re-pins itself. Deliberately NOT a deep watch: that walked every message
+// on every token.
+watch(() => messages.value.length, () => void nextTick(scrollToBottom))
+
+// ── Streaming: batched, and suspended while the view is hidden ─────────────
+//
+// Tokens arrive one WebSocket message each. Appending each to the reactive
+// transcript re-rendered the view per token, and a render costs more as the
+// answer grows — past the point where one render outlasts the gap between
+// tokens the backlog never drained and the whole SPA froze. Because this view
+// sits in <KeepAlive>, that went on (into a detached tree) after the user had
+// switched to Files, which is where it was noticed.
+//
+// So tokens collect in `pendingText` (a plain string, not reactive) and reach
+// the transcript at most once per flush. The gap between flushes adapts to what
+// the last one cost, keeping streaming to roughly a third of the main thread
+// however long the answer gets. While the view is deactivated nothing is
+// flushed at all: the stream keeps arriving and the text keeps collecting, and
+// on return it lands in one render.
+let pendingText = ''
+let flushTimer: ReturnType<typeof setTimeout> | null = null
+let lastFlushCost = 0
+const active = ref(true)
+const MIN_FLUSH_MS = 16
+const MAX_FLUSH_MS = 250
+
+function flushTokens() {
+  if (flushTimer) { clearTimeout(flushTimer); flushTimer = null }
+  if (!pendingText || current < 0) { pendingText = ''; return }
+  const t0 = performance.now()
+  messages.value[current].content += pendingText
+  pendingText = ''
+  void nextTick(() => {
+    lastFlushCost = performance.now() - t0
+    scrollToBottom()
+  })
+}
+
+function scheduleFlush() {
+  if (flushTimer || !active.value) return
+  const delay = Math.min(MAX_FLUSH_MS, Math.max(MIN_FLUSH_MS, lastFlushCost * 2))
+  flushTimer = setTimeout(flushTokens, delay)
+}
+
+onDeactivated(() => {
+  active.value = false
+  if (flushTimer) { clearTimeout(flushTimer); flushTimer = null }
+})
+onActivated(() => {
+  active.value = true
+  // Everything that arrived while away, in one render.
+  flushTokens()
+  void nextTick(scrollToBottom)
+})
 
 onMounted(() => {
   void refreshConversations()
   void refreshApplications()
   session = new ChatSession({
     onToken: (t) => {
-      if (current >= 0) messages.value[current].content += t
+      if (current < 0) return
+      pendingText += t
+      scheduleFlush()
     },
     onCitations: (c) => {
       if (current >= 0) messages.value[current].citations = c
@@ -381,6 +437,8 @@ onMounted(() => {
       }
     },
     onDone: () => {
+      // The finished answer must be whole, even if the view is hidden.
+      flushTokens()
       if (current >= 0) {
         messages.value[current].searching = false
         messages.value[current].streaming = false
@@ -396,6 +454,7 @@ onMounted(() => {
       void refreshConversations()
     },
     onError: (e) => {
+      flushTokens()
       error.value = e
       if (current >= 0) {
         messages.value[current].searching = false
@@ -416,7 +475,10 @@ function decideConsent(approve: boolean) {
   pendingConsent.value = null
 }
 
-onBeforeUnmount(() => session?.close())
+onBeforeUnmount(() => {
+  if (flushTimer) clearTimeout(flushTimer)
+  session?.close()
+})
 
 // Headless runs (desktop applications), shown read-only in place of the chat.
 const applications = ref<HeadlessApplication[]>([])
@@ -579,7 +641,25 @@ function openReport(m: Msg) {
 // Render an assistant answer to sanitized HTML. Reasoning models (e.g.
 // deepseek-r1) emit <think>…</think> before the answer — keep it out of the
 // bubble; show a placeholder while only the hidden reasoning has streamed in.
+// Every render of the view calls this for every message, and a render happens
+// on each streaming flush — so a finished message is converted once and served
+// from here until its text or the resolved file names change. Only the message
+// still streaming is re-converted.
+const htmlCache = new WeakMap<object, { content: string; names: number; html: string }>()
+const namesVersion = ref(0)
+watch(names, () => { namesVersion.value++ }, { deep: true })
+
 function assistantHtml(m: Msg): string {
+  const v = namesVersion.value // tracked, so resolved names re-render
+  const key = toRaw(m)
+  const hit = htmlCache.get(key)
+  if (hit && hit.content === m.content && hit.names === v) return hit.html
+  const html = convertAssistant(m)
+  htmlCache.set(key, { content: m.content, names: v, html })
+  return html
+}
+
+function convertAssistant(m: Msg): string {
   const stripped = visibleText(m)
   if (!stripped) {
     return m.content.includes('<think>') ? '<p class="thinking">…thinking…</p>' : ''
