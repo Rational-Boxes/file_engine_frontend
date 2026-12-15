@@ -24,7 +24,7 @@
         <h2 class="rt-title">Generate report</h2>
         <p class="rt-sub">Choose where to save the report, then a file name.</p>
 
-        <NodeBrowser show-create @navigate="onNavigate" />
+        <NodeBrowser show-create :start-trail="startTrail" @navigate="onNavigate" />
 
         <label class="rt-field">
           File name
@@ -54,15 +54,21 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { ROOT_UID } from '@/services/apiClient'
 import NodeBrowser, { type FolderRef } from '@/components/NodeBrowser.vue'
+import type { TrailCrumb } from '@/utils/chatPrefs'
 
-const props = defineProps<{ open: boolean }>()
+const props = defineProps<{
+  open: boolean
+  /** Folder to open at — the chat's last report destination. Home when empty. */
+  startTrail?: TrailCrumb[]
+}>()
 const emit = defineEmits<{
-  (e: 'select', target: { folderUid: string; folderPath: string; filename: string }): void
+  (e: 'select', target: { folderUid: string; folderPath: string; filename: string; trail: TrailCrumb[] }): void
   (e: 'cancel'): void
 }>()
 
 // The destination folder, kept in sync with the shared browser's navigation.
 const dest = ref<FolderRef>({ uid: ROOT_UID, path: '/' })
+const destTrail = ref<TrailCrumb[]>([])
 const filename = ref('')
 const filenameEl = ref<HTMLInputElement | null>(null)
 const cancelEl = ref<HTMLButtonElement | null>(null)
@@ -76,12 +82,14 @@ const effectiveName = computed(() => {
 })
 const canConfirm = computed(() => !!filename.value.trim())
 
-function onNavigate(folder: { uid: string; path: string }) {
+function onNavigate(folder: { uid: string; path: string; trail?: TrailCrumb[] }) {
   dest.value = { uid: folder.uid, path: folder.path }
+  destTrail.value = folder.trail ?? []
 }
 function confirm() {
   if (!canConfirm.value) return
-  emit('select', { folderUid: dest.value.uid, folderPath: dest.value.path, filename: filename.value.trim() })
+  emit('select', { folderUid: dest.value.uid, folderPath: dest.value.path,
+                   filename: filename.value.trim(), trail: destTrail.value })
 }
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
@@ -90,13 +98,15 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
-// Reset the filename + focus it whenever the dialog opens (the browser resets itself).
+// Reset the filename + focus it whenever the dialog opens. The browser re-mounts
+// with the dialog and opens at `startTrail` (or Home), reporting where it landed.
 watch(
   () => props.open,
   async (isOpen) => {
     if (!isOpen) return
     filename.value = ''
     dest.value = { uid: ROOT_UID, path: '/' }
+    destTrail.value = []
     await nextTick()
     filenameEl.value?.focus()
   },

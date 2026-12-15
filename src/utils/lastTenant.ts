@@ -83,7 +83,7 @@ type Entry = [string, string]
  * would cost nothing anyway — the hint is checked against the token's tenants
  * before it is honoured, so the worst case is landing on your first workspace.
  */
-function userKey(user: string): string {
+export function userKey(user: string): string {
   const s = user.trim().toLowerCase()
   let h = 0xcbf29ce484222325n
   for (let i = 0; i < s.length; i++) {

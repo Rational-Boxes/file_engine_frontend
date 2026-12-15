@@ -103,13 +103,18 @@ const props = withDefaults(
     showCreate?: boolean
     pickFiles?: boolean // also list files; clicking one emits `select-file`
     selectedUid?: string // highlight this file/folder as the current pick
+    // Open at this folder instead of Home: the folders below Home, outermost
+    // first. Falls back to Home when it can no longer be listed (moved, deleted,
+    // or no longer readable).
+    startTrail?: { uid: string; name: string }[]
   }>(),
-  { multiSelect: false, modelValue: () => [], showCreate: false, pickFiles: false, selectedUid: '' },
+  { multiSelect: false, modelValue: () => [], showCreate: false, pickFiles: false, selectedUid: '',
+    startTrail: () => [] },
 )
 
 const emit = defineEmits<{
   (e: 'update:modelValue', folders: FolderRef[]): void
-  (e: 'navigate', folder: { uid: string; name: string; path: string }): void
+  (e: 'navigate', folder: { uid: string; name: string; path: string; trail: Crumb[] }): void
   (e: 'select-file', file: { uid: string; name: string; path: string }): void
 }>()
 
@@ -146,10 +151,11 @@ function toggle(f: FileItem) {
   emit('update:modelValue', next)
 }
 function emitNav() {
-  emit('navigate', { uid: current.value.uid, name: current.value.name, path: folderPath.value })
+  emit('navigate', { uid: current.value.uid, name: current.value.name, path: folderPath.value,
+                     trail: crumbs.value.slice(1).map((c) => ({ uid: c.uid, name: c.name })) })
 }
 
-async function load(uid: string) {
+async function load(uid: string): Promise<boolean> {
   loading.value = true
   error.value = ''
   try {
@@ -160,10 +166,12 @@ async function load(uid: string) {
     files.value = props.pickFiles
       ? items.filter((i) => !i.isDirectory && !i.deleted).sort((a, b) => a.name.localeCompare(b.name))
       : []
+    return true
   } catch (e) {
     error.value = errorMessage(e, 'Could not list this folder')
     folders.value = []
     files.value = []
+    return false
   } finally {
     loading.value = false
   }
@@ -215,10 +223,19 @@ function reset() {
   creatingFolder.value = false
   error.value = ''
   emitNav()
-  load(ROOT_UID)
+  return load(ROOT_UID)
 }
 
-onMounted(reset)
+async function start() {
+  const trail = (props.startTrail || []).filter((c) => c && c.uid)
+  if (!trail.length) return reset()
+  crumbs.value = [{ uid: ROOT_UID, name: 'Home' }, ...trail.map((c) => ({ uid: c.uid, name: c.name }))]
+  creatingFolder.value = false
+  emitNav()
+  if (!(await load(current.value.uid))) await reset()
+}
+
+onMounted(start)
 defineExpose({ reset })
 </script>
 
