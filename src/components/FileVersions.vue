@@ -72,7 +72,9 @@
          could only open a viewer that reports it cannot reach anything, so the
          bar goes with the service — the per-version checkboxes stay, since they
          are also how a version is selected for other purposes. -->
-    <div v-if="versions.length > 1 && features.difference" class="v-compare">
+    <!-- A 3D model is compared only on the Project (AEC) plan; a document is
+         compared on every plan. -->
+    <div v-if="versions.length > 1 && comparable" class="v-compare">
       <button
         class="v-btn"
         :disabled="!canCompare || busy"
@@ -114,6 +116,7 @@ import { useDifferenceStore } from '@/stores/difference'
 import { usePreviewStore } from '@/stores/preview'
 import { useCapabilities } from '@/composables/useCapabilities'
 import { formatVersionTimestamp, versionFilename } from '@/utils/format'
+import { is3DModel } from '@/utils/modelFormat'
 
 const props = defineProps<{ uid: string; name?: string; current?: string; canManage?: boolean; canCull?: boolean }>()
 const emit = defineEmits<{ (e: 'changed'): void }>()
@@ -121,6 +124,8 @@ const emit = defineEmits<{ (e: 'changed'): void }>()
 const difference = useDifferenceStore()
 const preview = usePreviewStore()
 const { features } = useCapabilities()
+const comparable = computed(() =>
+  features.difference && (!is3DModel(props.name || '') || features.model3dDiff))
 
 const versions = ref<string[]>([])
 // version timestamp -> uploader. Empty for versions the core has no record for.

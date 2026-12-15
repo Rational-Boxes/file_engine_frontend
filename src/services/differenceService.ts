@@ -30,7 +30,9 @@
 // The diff CONTENT is not fetched from this service: results are stored as hidden
 // children of the source file, so the bytes come from the ordinary file surface
 // and inherit the source file's ACLs.
+import axios from 'axios'
 import differenceClient, { errorMessage } from '@/services/differenceClient'
+import { isNotInPlan } from '@/services/capabilitiesService'
 
 export type DiffStatus = 'ready' | 'pending' | 'failed' | 'unsupported' | 'none'
 
@@ -119,7 +121,18 @@ export const differenceService = {
     const params: Record<string, string> = {}
     if (query.version) params.version = query.version
     if (query.base) params.base = query.base
-    const res = await differenceClient.get(`/files/${fileUid}/diff`, { params })
+    let res
+    try {
+      res = await differenceClient.get(`/files/${fileUid}/diff`, { params })
+    } catch (e) {
+      // 3D comparison outside the workspace's plan: say so in words, rather than
+      // "Request failed with status code 403", which reads as a permission fault.
+      if (axios.isAxiosError(e) && e.response?.status === 403 && isNotInPlan(e.response.data)) {
+        throw new Error(String((e.response.data as { detail?: { message?: unknown } })?.detail?.message
+          || 'Comparing 3D models is part of the Project (AEC) plan.'))
+      }
+      throw e
+    }
     return normalize(res.data ?? {}, res.status)
   },
 

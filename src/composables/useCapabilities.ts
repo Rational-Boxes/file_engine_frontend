@@ -42,6 +42,8 @@ const state = reactive({
   discussion: true,
   sharing: true,
   difference: true,
+  // 3D model comparison (Project plan). Optimistic like the rest.
+  model3dDiff: true,
   folderActions: true,
   bcf: true,
   audit: true,
@@ -139,6 +141,7 @@ function apply(c: DeploymentCapabilities) {
   state.discussion = c.discussion.available
   state.sharing = c.sharing.available
   state.difference = c.difference.available
+  state.model3dDiff = c.model3dDiff?.available !== false
   state.folderActions = c.folderActions.available
   state.bcf = c.bcf.available
   state.audit = c.audit.available

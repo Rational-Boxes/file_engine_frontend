@@ -282,3 +282,63 @@ describe('capabilitiesService — convertible formats', () => {
     expect((await capabilitiesService.load()).conversion).toEqual({ known: false, formats: [] })
   })
 })
+
+// The AEC (Project plan) fence. In the hosted service BCF and 3D comparison are
+// switched on per tenant; a service refusing BECAUSE OF THE PLAN must read as
+// "not for this workspace" and hide the feature, while every other 403 still
+// means "present". Self-hosted deployments never refuse, so nothing changes there.
+describe('capabilitiesService — plan features', () => {
+  const notInPlan = {
+    status: 403, headers: { 'content-type': 'application/json' },
+    data: { detail: { error: 'feature_not_in_plan', feature: 'aec', message: 'x' } },
+  }
+  const whoami = (plan: unknown) => ({
+    status: 200, headers: { 'content-type': 'application/json' },
+    data: { user: 'u', roles: [], tenant: 't', ...(plan === undefined ? {} : { plan }) },
+  })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    capabilitiesService.reset()
+    get.mockResolvedValue(reply({ available: true, reason: '', extensions: [] }))
+  })
+
+  it('hides BCF when the BCF service refuses the workspace\'s plan', async () => {
+    axiosGet.mockImplementation((url: string) =>
+      Promise.resolve(url.includes('/bcf') ? notInPlan : present))
+    const c = await capabilitiesService.load()
+    expect(c.bcf.available).toBe(false)
+    expect(c.discussion.available).toBe(true)
+  })
+
+  it('still counts an ordinary 403 from BCF as present', async () => {
+    axiosGet.mockImplementation((url: string) =>
+      Promise.resolve(url.includes('/bcf')
+        ? { status: 403, headers: { 'content-type': 'application/json' }, data: { detail: 'forbidden' } }
+        : present))
+    expect((await capabilitiesService.load()).bcf.available).toBe(true)
+  })
+
+  it('reads 3D comparison from the difference service\'s plan', async () => {
+    axiosGet.mockImplementation((url: string) =>
+      Promise.resolve(url.includes('/diff') ? whoami({ aec: false }) : present))
+    const c = await capabilitiesService.load()
+    expect(c.model3dDiff.available).toBe(false)
+    expect(c.difference.available).toBe(true) // PDF comparison is in every plan
+  })
+
+  it.each([
+    ['on the plan', { aec: true }],
+    ['an unreadable plan (null)', { aec: null }],
+    ['an older service that does not report a plan', undefined],
+  ])('keeps 3D comparison for %s', async (_label, plan) => {
+    axiosGet.mockImplementation((url: string) =>
+      Promise.resolve(url.includes('/diff') ? whoami(plan) : present))
+    expect((await capabilitiesService.load()).model3dDiff.available).toBe(true)
+  })
+
+  it('keeps 3D comparison when the difference probe cannot be asked', async () => {
+    axiosGet.mockRejectedValue(new Error('timeout'))
+    expect((await capabilitiesService.load()).model3dDiff.available).toBe(true)
+  })
+})

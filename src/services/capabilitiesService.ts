@@ -88,6 +88,10 @@ export interface DeploymentCapabilities {
   discussion: FeatureCapability
   sharing: FeatureCapability
   difference: FeatureCapability
+  /** 3D model comparison — an AEC (Project plan) feature in the hosted service.
+   *  Read from difference_service's /whoami `plan.aec`; PDF comparison is in
+   *  every plan and follows `difference` alone. */
+  model3dDiff: FeatureCapability
   folderActions: FeatureCapability
   bcf: FeatureCapability
   audit: FeatureCapability
@@ -109,6 +113,7 @@ const ASSUME_AVAILABLE: DeploymentCapabilities = {
   discussion: { available: true },
   sharing: { available: true },
   difference: { available: true },
+  model3dDiff: { available: true },
   folderActions: { available: true },
   bcf: { available: true },
   audit: { available: true },
@@ -144,7 +149,28 @@ const PROBE_TIMEOUT_MS = 4000
 // dropped connection is "I could not ask", and stripping features off the UI
 // because one probe blipped would be worse than leaving them and letting the
 // real call report the problem.
+/** The error code a service sends when the feature is outside the tenant's plan
+ *  (bcf_services / difference_service plan_features.NOT_IN_PLAN). */
+export const NOT_IN_PLAN = 'feature_not_in_plan'
+
+/** True when an error body says "not in this workspace's plan". FastAPI nests it
+ *  under `detail`; accepted at the top level too. */
+export function isNotInPlan(data: unknown): boolean {
+  const d = data as { error?: unknown; detail?: { error?: unknown } } | null | undefined
+  return d?.error === NOT_IN_PLAN || d?.detail?.error === NOT_IN_PLAN
+}
+
+interface ProbeResult {
+  available: boolean
+  /** The JSON body of a 2xx answer, for probes that read more than presence. */
+  data?: unknown
+}
+
 async function probe(base: string, path: string): Promise<boolean> {
+  return (await probeFull(base, path)).available
+}
+
+async function probeFull(base: string, path: string): Promise<ProbeResult> {
   // Same headers the real clients send — a probe that arrived unauthenticated
   // would be answered 401 by every service and prove nothing about any of them.
   const token = tokenStorage.getAccessToken()
@@ -159,11 +185,16 @@ async function probe(base: string, path: string): Promise<boolean> {
       // We inspect the status ourselves; 4xx is information, not an exception.
       validateStatus: () => true,
     })
-    if (res.status === 401 || res.status === 403) return true
-    if (res.status < 200 || res.status >= 300) return false
-    return String(res.headers?.['content-type'] ?? '').includes('json')
+    // A refusal BECAUSE OF THE PLAN is the one 403 that means "not for you":
+    // the service is there, but this workspace is not on the plan that includes
+    // it (the AEC fence on BCF), so the UI hides it like an absent service.
+    if (res.status === 403 && isNotInPlan(res.data)) return { available: false }
+    if (res.status === 401 || res.status === 403) return { available: true }
+    if (res.status < 200 || res.status >= 300) return { available: false }
+    const json = String(res.headers?.['content-type'] ?? '').includes('json')
+    return json ? { available: true, data: res.data } : { available: false }
   } catch {
-    return true // unknown is not off
+    return { available: true } // unknown is not off
   }
 }
 
@@ -220,12 +251,18 @@ async function detect(): Promise<DeploymentCapabilities> {
   const [csai, ...probes] = await Promise.all([
     fetchCsaiCapabilities().then((c) => { csaiUnknown = false; return c })
       .catch(() => { csaiUnknown = true; return {} as Partial<DeploymentCapabilities> }),
-    ...names.map((n) => probe(PROBES[n].base, PROBES[n].path)),
+    ...names.map((n) => probeFull(PROBES[n].base, PROBES[n].path)),
   ])
   const detected: Record<string, FeatureCapability> = {}
   names.forEach((n, i) => {
-    detected[n] = { available: probes[i] as boolean }
+    detected[n] = { available: (probes[i] as ProbeResult).available }
   })
+  // 3D comparison: difference_service's /whoami reports the tenant's plan. Only an
+  // explicit `false` turns it off — an older service that does not say, or a plan
+  // it could not read (null), keeps it offered.
+  const whoami = (probes[names.indexOf('difference')] as ProbeResult | undefined)?.data as
+    { plan?: { aec?: unknown } } | undefined
+  detected.model3dDiff = { available: whoami?.plan?.aec !== false }
   return { ...ASSUME_AVAILABLE, ...detected, ...csai } as DeploymentCapabilities
 }
 
