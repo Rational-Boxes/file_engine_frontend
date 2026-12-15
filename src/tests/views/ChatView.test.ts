@@ -29,6 +29,7 @@ vi.mock('@/services/chatService', () => ({
 }))
 const { open } = vi.hoisted(() => ({ open: vi.fn() }))
 vi.mock('@/stores/preview', () => ({ usePreviewStore: () => ({ open }) }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ user: 'me@example.com' }) }))
 const { stat } = vi.hoisted(() => ({ stat: vi.fn() }))
 vi.mock('@/services/fileService', () => ({ fileService: { stat } }))
 const { listConvs, getConv, removeConv } = vi.hoisted(() => ({
@@ -64,6 +65,7 @@ vi.mock('@/services/headlessService', () => ({
 import ChatView from '@/views/ChatView.vue'
 import ShadowHtml from '@/components/ShadowHtml.vue'
 import FolderScopeDialog from '@/components/FolderScopeDialog.vue'
+import ReportTargetDialog from '@/components/ReportTargetDialog.vue'
 
 const mountView = () => mount(ChatView, { global: { stubs: { AppNav: true, HelpIcon: true } } })
 
@@ -548,5 +550,120 @@ describe('ChatView — headless runs', () => {
       await w.find('input').setValue('next')
       expect((w.find('form button[type=submit]').element as HTMLButtonElement).disabled).toBe(false) // not busy
     })
+  })
+})
+
+// Per-chat conveniences: the Web search toggle and the last report folder come
+// back with the chat, and returning to the view lands on the latest message.
+describe('ChatView — remembered per chat', () => {
+  const trail = [{ uid: 'p', name: 'Projects' }, { uid: 't', name: 'Tower' }]
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    handlers = {}
+    stat.mockResolvedValue({ name: 'x' })
+    listConvs.mockResolvedValue([
+      { id: 'cA', title: 'Chat A', updatedAt: 't' },
+      { id: 'cB', title: 'Chat B', updatedAt: 't' },
+    ])
+    getConv.mockImplementation(async (id: string) => ({ id, title: id, messages: [], scope: [] }))
+  })
+
+  const openChat = async (w: ReturnType<typeof mountView>, title: string) => {
+    await w.findAll('.conv-open').find((b) => b.text() === title)!.trigger('click')
+    await flushPromises()
+  }
+  const webBox = (w: ReturnType<typeof mountView>) => w.find('input[aria-label="Web search"]')
+
+  it('restores the Web search toggle when a chat is reopened', async () => {
+    const w = mountView()
+    await flushPromises()
+    await openChat(w, 'Chat A')
+    await webBox(w).setValue(true)
+    await openChat(w, 'Chat B')
+    expect((webBox(w).element as HTMLInputElement).checked).toBe(false)
+    await openChat(w, 'Chat A')
+    expect((webBox(w).element as HTMLInputElement).checked).toBe(true)
+    // …and it is what the next message sends.
+    await w.find('input').setValue('q')
+    await w.find('form').trigger('submit')
+    expect(sendMock.mock.calls.at(-1)![1]).toMatchObject({ webSearch: true, conversationId: 'cA' })
+  })
+
+  it('remembers a new chat\'s Web search once the server names the chat', async () => {
+    const w = mountView()
+    await flushPromises()
+    await webBox(w).setValue(true)
+    await w.find('input').setValue('first question')
+    await w.find('form').trigger('submit')
+    handlers.onConversation?.('cNew')
+    handlers.onDone?.()
+    await flushPromises()
+    await openChat(w, 'Chat B')
+    expect((webBox(w).element as HTMLInputElement).checked).toBe(false)
+    listConvs.mockResolvedValue([{ id: 'cNew', title: 'New', updatedAt: 't' }, { id: 'cB', title: 'Chat B', updatedAt: 't' }])
+    await w.vm.$nextTick()
+    getConv.mockImplementation(async (id: string) => ({ id, title: id, messages: [], scope: [] }))
+    handlers.onDone?.() // refreshes the list
+    await flushPromises()
+    await openChat(w, 'New')
+    expect((webBox(w).element as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('opens the report dialog where this chat last saved a report', async () => {
+    const w = mountView()
+    await flushPromises()
+    await openChat(w, 'Chat A')
+    const dialog = () => w.findComponent(ReportTargetDialog)
+    expect(dialog().props('startTrail')).toEqual([])
+
+    dialog().vm.$emit('select', { folderUid: 't', folderPath: '/Projects/Tower', filename: 'r1', trail })
+    await flushPromises()
+    expect(sendMock.mock.calls.at(-1)![1].reportTarget).toEqual(
+      { folderUid: 't', folderPath: '/Projects/Tower', filename: 'r1' }) // the trail is not sent
+    expect(dialog().props('startTrail')).toEqual(trail)
+    handlers.onDone?.()
+    await flushPromises()
+
+    // Another chat starts from Home; coming back to this one restores the folder.
+    await openChat(w, 'Chat B')
+    expect(dialog().props('startTrail')).toEqual([])
+    await openChat(w, 'Chat A')
+    expect(dialog().props('startTrail')).toEqual(trail)
+  })
+
+  it('a new chat starts its reports from Home', async () => {
+    const w = mountView()
+    await flushPromises()
+    await openChat(w, 'Chat A')
+    w.findComponent(ReportTargetDialog).vm.$emit('select', { folderUid: 't', folderPath: '/Projects/Tower', filename: 'r1', trail })
+    handlers.onDone?.()
+    await flushPromises()
+    await w.find('.new-chat').trigger('click')
+    expect(w.findComponent(ReportTargetDialog).props('startTrail')).toEqual([])
+  })
+
+  it('scrolls to the latest message on returning to the chat, even if scrolled up before', async () => {
+    const showChat = ref(true)
+    const Other = defineComponent({ name: 'FilesStandIn', render: () => h('div', 'files view') })
+    const Host = defineComponent({
+      setup: () => () => h(KeepAlive, null, [showChat.value ? h(ChatView) : h(Other)]),
+    })
+    const w = mount(Host, { global: { stubs: { AppNav: true, HelpIcon: true } } })
+    await flushPromises()
+    const el = w.find('.messages').element as HTMLElement
+    Object.defineProperty(el, 'scrollHeight', { value: 900, configurable: true })
+    Object.defineProperty(el, 'clientHeight', { value: 200, configurable: true })
+    el.scrollTop = 10 // reading history, far from the bottom
+    await w.find('.messages').trigger('scroll')
+
+    showChat.value = false
+    await flushPromises()
+    el.scrollTop = 0 // re-attaching resets the list's scroll position
+    showChat.value = true
+    await flushPromises()
+    await new Promise((r) => requestAnimationFrame(() => r(null)))
+    expect(el.scrollTop).toBe(900)
   })
 })

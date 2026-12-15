@@ -169,7 +169,7 @@
           class="tb-toggle"
           title="Let the assistant search the web when your documents don't have the answer"
         >
-          <input type="checkbox" v-model="webSearch" :disabled="busy" aria-label="Web search" />
+          <input type="checkbox" v-model="webSearch" :disabled="busy" aria-label="Web search" @change="onWebSearchChange" />
           <span>Web search</span>
         </label>
         <p class="tb-hint">Let the assistant search the web when your documents don't have the answer.</p>
@@ -206,7 +206,7 @@
       </aside>
     </div>
 
-    <ReportTargetDialog :open="reportDialogOpen" @select="onReportTarget" @cancel="reportDialogOpen = false" />
+    <ReportTargetDialog :open="reportDialogOpen" :start-trail="reportTrail" @select="onReportTarget" @cancel="reportDialogOpen = false" />
     <FolderScopeDialog :open="scopeDialogOpen" :selected="scopeFolders" @apply="onScopeApply" @cancel="scopeDialogOpen = false" />
   </div>
 </template>
@@ -228,6 +228,9 @@ import { renderMarkdown } from '@/utils/markdown'
 import { linkifyFileRefs, extractFileRefUids } from '@/utils/fileRefs'
 import ShadowHtml from '@/components/ShadowHtml.vue'
 import ReportTargetDialog from '@/components/ReportTargetDialog.vue'
+import { useAuthStore } from '@/stores/auth'
+import { tokenStorage } from '@/utils/tokenStorage'
+import { forgetChatPrefs, getChatPrefs, setChatPrefs, type ChatPrefs, type TrailCrumb } from '@/utils/chatPrefs'
 import FolderScopeDialog from '@/components/FolderScopeDialog.vue'
 import type { Citation, ConversationSummary } from '@/types'
 import HeadlessApplications from '@/components/HeadlessApplications.vue'
@@ -316,6 +319,31 @@ const error = ref('')
 const conversations = ref<ConversationSummary[]>([])
 const currentConversationId = ref<string | null>(null)
 
+// ── Per-chat conveniences (utils/chatPrefs) ────────────────────────────────
+// The Web search toggle and the folder the last report went to belong to the
+// conversation: reopening a chat brings both back, and a second report from the
+// same chat opens where the first was saved. A brand-new chat has no id until the
+// server assigns one, so its settings are recorded when the id is adopted.
+const auth = useAuthStore()
+const reportTrail = ref<TrailCrumb[]>([])
+
+function prefsScope(): [string | null, string] {
+  return [auth.user, tokenStorage.getActiveTenant() || '']
+}
+function savePrefs(patch: ChatPrefs) {
+  const [user, tenant] = prefsScope()
+  setChatPrefs(user, tenant, currentConversationId.value, patch)
+}
+function restorePrefs(id: string) {
+  const [user, tenant] = prefsScope()
+  const p = getChatPrefs(user, tenant, id)
+  webSearch.value = p.webSearch ?? false
+  reportTrail.value = p.reportTrail ?? []
+}
+function onWebSearchChange() {
+  savePrefs({ webSearch: webSearch.value })
+}
+
 let session: ChatSession | null = null
 // An MCP tool is awaiting the user's approve/deny (MCP_INTEGRATIONS §6). The server
 // pauses the turn until we reply; a timeout there defaults to deny.
@@ -394,7 +422,19 @@ onActivated(() => {
   active.value = true
   // Everything that arrived while away, in one render.
   flushTokens()
-  void nextTick(scrollToBottom)
+  // Coming back to the chat lands on the latest message, wherever the reader had
+  // scrolled before leaving. Re-attaching the kept-alive view resets the list's
+  // scroll position (and the scroll event that produces can clear `stick`), so
+  // pin explicitly, then again after layout settles.
+  stick.value = true
+  void nextTick(() => {
+    stick.value = true
+    scrollToBottom()
+    requestAnimationFrame(() => {
+      stick.value = true
+      scrollToBottom()
+    })
+  })
 })
 
 onMounted(() => {
@@ -433,6 +473,11 @@ onMounted(() => {
     onConversation: (id) => {
       if (currentConversationId.value !== id) {
         currentConversationId.value = id
+        // A new chat's settings so far, now that it has an id to keep them under.
+        savePrefs({
+          webSearch: webSearch.value,
+          ...(reportTrail.value.length ? { reportTrail: reportTrail.value } : {}),
+        })
         void refreshConversations()
       }
     },
@@ -531,6 +576,8 @@ async function selectConversation(id: string) {
     currentConversationId.value = id
     // Restore the "Limit to folders" tool to the state saved with this conversation.
     scopeFolders.value = convo.scope || []
+    // …and this browser's Web search toggle and last report folder for it.
+    restorePrefs(id)
     error.value = ''
     stick.value = true // jump to the latest message of the resumed chat
     resolveNames([
@@ -553,11 +600,14 @@ function newChat() {
   messages.value = []
   currentConversationId.value = null
   scopeFolders.value = [] // a fresh chat starts unscoped (all documents)
+  reportTrail.value = [] // …and its first report starts from Home
   error.value = ''
 }
 
 async function removeConversation(id: string) {
   await conversationService.remove(id)
+  const [user, tenant] = prefsScope()
+  forgetChatPrefs(user, tenant, id)
   if (id === currentConversationId.value) newChat()
   await refreshConversations()
 }
@@ -613,9 +663,12 @@ function openReportDialog() {
 // The user picked a destination. Command a report of this conversation, pinning
 // the exact target — the destination is NOT put in the message (the model never
 // chooses it); it rides in reportTarget. See GENERATE_REPORT_TO_TARGET.
-function onReportTarget(target: { folderUid: string; folderPath: string; filename: string }) {
+function onReportTarget(target: { folderUid: string; folderPath: string; filename: string; trail?: TrailCrumb[] }) {
   reportDialogOpen.value = false
   if (busy.value || !session) return
+  // The next report from this chat opens in the same folder.
+  reportTrail.value = target.trail ?? []
+  savePrefs({ reportTrail: reportTrail.value })
   const history = messages.value.map((m) => ({ role: m.role, content: m.content }))
   // Reports are saved as editable Word (.docx) drafts (server always writes .docx).
   const base = target.filename.replace(/\.(html?|docx)$/i, '')
@@ -627,7 +680,8 @@ function onReportTarget(target: { folderUid: string; folderPath: string; filenam
   stick.value = true
   busy.value = true
   error.value = ''
-  const opts: ChatSendOptions = { history, reportTarget: target, scopeFolders: scopeFolders.value }
+  const { trail: _trail, ...reportTarget } = target
+  const opts: ChatSendOptions = { history, reportTarget, scopeFolders: scopeFolders.value }
   if (currentConversationId.value) opts.conversationId = currentConversationId.value
   session.send('Generate a report of our conversation.', opts)
 }
