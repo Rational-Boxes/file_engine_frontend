@@ -209,3 +209,23 @@ describe('reconcile', () => {
     expect(post).toHaveBeenCalledWith('/diff/reconcile', {})
   })
 })
+
+describe('differenceService — outside the workspace\'s plan', () => {
+  it('turns a plan refusal into words, not "status code 403"', async () => {
+    const axios = (await import('axios')).default
+    const err = new axios.AxiosError('Request failed with status code 403', 'ERR_BAD_REQUEST',
+      undefined, undefined, {
+        status: 403, statusText: 'Forbidden', headers: {}, config: {} as never,
+        data: { detail: { error: 'feature_not_in_plan', feature: 'aec',
+                          message: 'BCF and 3D model comparison are part of the Project (AEC) plan.' } },
+      } as never)
+    get.mockRejectedValueOnce(err)
+    await expect(differenceService.get('m1')).rejects.toThrow('Project (AEC) plan')
+  })
+
+  it('leaves any other error as it was', async () => {
+    const boom = new Error('network')
+    get.mockRejectedValueOnce(boom)
+    await expect(differenceService.get('m1')).rejects.toBe(boom)
+  })
+})

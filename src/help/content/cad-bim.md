@@ -114,6 +114,10 @@ convenient. These comments behave like any other [comment](#comments): replies,
 mentions, resolve/reopen, and live updates all work, and they appear as markers in
 the model.
 
+On the hosted service, the **⬇ BCF** link and the BCF API that desktop BIM tools
+connect to are part of the **Project (AEC)** plan. In a workspace on another plan,
+model comments and the **🎯 View** link work the same; only the BCF link is absent.
+
 > Tip: the small **Ctrl/⌘+click an element for options** hint in the corner of the
 > viewport is a reminder of the on-model menu (comment, slice, and navigation).
 

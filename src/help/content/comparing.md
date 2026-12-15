@@ -57,6 +57,10 @@ Two versions of a model compare in the 3D viewer rather than page by page:
 objects that were added, removed or moved are called out in the model itself, so
 you can orbit to a change instead of hunting for it.
 
+On the hosted service, comparing 3D models is part of the **Project (AEC)** plan. In a
+workspace on another plan, **Compare selected** doesn't appear for models; documents
+and drawings can be compared on every plan.
+
 See [viewing CAD & BIM models](#cad-bim) for the viewer's own controls.
 
 ## Things worth knowing
