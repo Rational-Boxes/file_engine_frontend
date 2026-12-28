@@ -316,6 +316,17 @@
         </select>
       </label>
 
+      <!-- A download link may be unlimited (max_uses 0); the box makes that a
+           visible choice rather than a magic number in the count. A drop box
+           always keeps a file budget, so it has no box. -->
+      <label v-if="!isMedia && form.kind !== ShareKind.UPLOAD" class="share-check">
+        <input v-model="form.limit_uses" type="checkbox" data-test="limit-uses" />
+        <span>
+          Limit downloads
+          <small class="muted">(off: unlimited until it expires or you revoke it)</small>
+        </span>
+      </label>
+
       <label v-if="!isMedia" class="share-field">
         <span>{{ form.kind === ShareKind.UPLOAD ? 'How many files' : 'How many downloads' }}</span>
         <input
@@ -323,6 +334,8 @@
           type="number"
           min="1"
           :max="form.kind === ShareKind.UPLOAD ? undefined : 100"
+          :disabled="form.kind !== ShareKind.UPLOAD && !form.limit_uses"
+          data-test="uses-budget"
         />
       </label>
 
@@ -432,6 +445,7 @@ const form = ref({
   ttl_days: 7,
   include_subdirs: true,
   follow_latest: false,
+  limit_uses: true,
   note: '',
 })
 const budgetField = ref(5)
@@ -590,7 +604,7 @@ function usesLabel(l: ShareLink): string {
   if (l.kind === ShareKind.UPLOAD) {
     return l.max_files ? `${l.files_consumed} / ${l.max_files} files` : `${l.files_consumed} files`
   }
-  return l.max_uses ? `${l.uses_consumed} / ${l.max_uses}` : `${l.uses_consumed}`
+  return l.max_uses ? `${l.uses_consumed} / ${l.max_uses}` : `${l.uses_consumed} / unlimited`
 }
 
 function expiryField(): { ttl_days: number } | { no_expiry: true } {
@@ -662,7 +676,7 @@ async function create() {
       note: form.value.note || undefined,
       ...(form.value.kind === ShareKind.UPLOAD
         ? { max_files: budgetField.value, max_uses: 20 }
-        : { max_uses: budgetField.value }),
+        : { max_uses: form.value.limit_uses ? budgetField.value : 0 }),
       ...(form.value.kind === ShareKind.FOLDER
         ? { include_subdirs: form.value.include_subdirs }
         : {}),
