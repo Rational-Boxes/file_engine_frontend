@@ -203,10 +203,12 @@ export const useAuthStore = defineStore('auth', {
     async initialize() {
       this.syncToken()
       if (!this.token) return
-      // Show the switcher immediately from the remembered set; loadTenants refreshes.
-      this.tenants = tokenStorage.getTenants()
       try {
         this.applyIdentity(await this.whoamiHere())
+        // The remembered set is shown only once we know whose session this is:
+        // it is stored per user, and another user's list must never reach the
+        // switcher (cross-tenant name leak). loadTenants refreshes it.
+        this.tenants = tokenStorage.getTenants(this.user)
         await this.loadTenants()
         this.scheduleRefresh()
       } catch {
@@ -222,7 +224,9 @@ export const useAuthStore = defineStore('auth', {
     // single active tenant — that would wrongly hide the switcher from a
     // multi-tenant user; we keep the last-known persisted set instead.
     async loadTenants() {
-      const known = tokenStorage.getTenants()
+      // Only THIS user's remembered list. A bare or foreign one reads as empty,
+      // so a single-tenant user sees exactly what the server says.
+      const known = tokenStorage.getTenants(this.user)
       let list: string[]
       try {
         const fetched = (await authService.listTenants()).tenants || []
@@ -232,7 +236,7 @@ export const useAuthStore = defineStore('auth', {
         // authoritative, but never SHRINK the known set: if it came back as a
         // single tenant, union it with what we already knew.
         list = fetched.length > 1 ? fetched : Array.from(new Set([...known, ...fetched]))
-        tokenStorage.setTenants(list)
+        tokenStorage.setTenants(list, this.user)
       } catch {
         // Transient/failed: keep the last-known set rather than collapsing to one.
         list = known
