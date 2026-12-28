@@ -14,6 +14,8 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 // utils/tokenStorage.ts
+import { userKey } from '@/utils/lastTenant'
+
 interface TokenData {
   accessToken: string
   refreshToken: string
@@ -67,22 +69,33 @@ class SecureTokenStorage {
   }
 
   // The set of tenants the user can operate in, remembered across reloads so the
-  // tenant switcher's visibility (shown only for multi-tenant users) survives a
-  // transient/failed GET /v1/tenants after navigating into a tenant. Refreshed
-  // from the server on each successful load; cleared on logout.
-  getTenants(): string[] {
+  // tenant switcher survives a transient GET /v1/tenants failure (the bridge
+  // answers with only the active tenant when LDAP is unreachable).
+  //
+  // The list is OWNED: it is stored with a hash of the user it was fetched for
+  // and is only ever returned for that same user. It used to be a bare array,
+  // and the store merged it into whoever signed in next on this origin — so one
+  // person's tenants (names of other organisations) appeared in the next
+  // person's switcher. A list with no owner, or another user's, reads as empty;
+  // that also discards every bare array written by older builds.
+  getTenants(user: string | null | undefined): string[] {
+    if (!user) return []
     try {
       const raw = localStorage.getItem(this.tenantsKey)
-      const parsed = raw ? JSON.parse(raw) : []
-      return Array.isArray(parsed) ? parsed.filter((t): t is string => typeof t === 'string') : []
+      const parsed = raw ? JSON.parse(raw) : null
+      if (!parsed || Array.isArray(parsed) || parsed.u !== userKey(user)) return []
+      return Array.isArray(parsed.t) ? parsed.t.filter((t: unknown): t is string => typeof t === 'string') : []
     } catch {
       return []
     }
   }
 
-  setTenants(tenants: string[]) {
-    if (tenants.length) localStorage.setItem(this.tenantsKey, JSON.stringify(tenants))
-    else localStorage.removeItem(this.tenantsKey)
+  setTenants(tenants: string[], user?: string | null) {
+    if (tenants.length && user) {
+      localStorage.setItem(this.tenantsKey, JSON.stringify({ u: userKey(user), t: tenants }))
+    } else {
+      localStorage.removeItem(this.tenantsKey)
+    }
   }
 
   // Active tenant: the tenant the user has selected for subsequent requests.
