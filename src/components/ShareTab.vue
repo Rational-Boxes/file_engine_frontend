@@ -258,14 +258,26 @@
              a new tab), shown under the player in this order. -->
         <fieldset class="share-field share-follow" data-test="follow-link">
           <span>Links to show with the video (optional)</span>
-          <div v-for="(f, i) in followLinks" :key="f.id" class="share-follow-row" data-test="follow-link-row">
-            <input v-model="f.title" type="text" maxlength="120" placeholder="Link title, e.g. Read the full proposal"
-                   data-test="follow-link-title" />
-            <input v-model="f.url" type="url" maxlength="2048" placeholder="https://www.example.com/more"
-                   data-test="follow-link-url" />
-            <button v-if="followLinks.length > 1" type="button" class="share-btn" :aria-label="`Remove link ${i + 1}`"
-                    data-test="follow-link-remove" @click="removeFollowLink(i)">✕</button>
-            <small v-if="followErrors[i]" class="share-err" data-test="follow-link-error">{{ followErrors[i] }}</small>
+          <div ref="followListEl" class="share-follow-list">
+            <div v-for="(f, i) in followLinks" :key="f.id" class="share-follow-row"
+                 :class="{ dragging: dragId === f.id }" data-test="follow-link-row">
+              <!-- Reorder by dragging this handle (mouse, touch or pen: pointer
+                   events, since HTML5 drag-and-drop never fires on touch), or
+                   focus it and use the arrow keys. -->
+              <button v-if="followLinks.length > 1" type="button" class="share-drag"
+                      :aria-label="`Move link ${i + 1} of ${followLinks.length} (drag, or use the up and down arrow keys)`"
+                      title="Drag to reorder" data-test="follow-link-handle"
+                      @pointerdown="startFollowDrag($event, f.id)" @pointermove="onFollowDrag"
+                      @pointerup="endFollowDrag" @pointercancel="endFollowDrag"
+                      @keydown.up.prevent="moveFollowLink(i, -1)" @keydown.down.prevent="moveFollowLink(i, 1)">⠿</button>
+              <input v-model="f.title" type="text" maxlength="120" placeholder="Link title, e.g. Read the full proposal"
+                     data-test="follow-link-title" />
+              <input v-model="f.url" type="url" maxlength="2048" placeholder="https://www.example.com/more"
+                     data-test="follow-link-url" />
+              <button v-if="followLinks.length > 1" type="button" class="share-btn" :aria-label="`Remove link ${i + 1}`"
+                      data-test="follow-link-remove" @click="removeFollowLink(i)">✕</button>
+              <small v-if="followErrors[i]" class="share-err" data-test="follow-link-error">{{ followErrors[i] }}</small>
+            </div>
           </div>
           <button v-if="followLinks.length < FOLLOW_LINKS_MAX" type="button" class="share-btn share-follow-add"
                   data-test="follow-link-add" @click="addFollowLink">+ Add another link</button>
@@ -480,6 +492,48 @@ const blankFollow = () => ({ id: ++followSeq, title: '', url: '' })
 const followLinks = ref([blankFollow()])
 function addFollowLink() {
   if (followLinks.value.length < FOLLOW_LINKS_MAX) followLinks.value.push(blankFollow())
+}
+/** Keyboard reorder: one place up or down, keeping focus on the moved handle. */
+function moveFollowLink(i: number, by: -1 | 1) {
+  const j = i + by
+  const list = followLinks.value
+  if (j < 0 || j >= list.length) return
+  const [f] = list.splice(i, 1)
+  list.splice(j, 0, f)
+  void nextTick(() => followHandles()[j]?.focus())
+}
+const followListEl = ref<HTMLElement | null>(null)
+const dragId = ref<number | null>(null)
+const followRows = () =>
+  Array.from(followListEl.value?.querySelectorAll<HTMLElement>('[data-test="follow-link-row"]') ?? [])
+const followHandles = () =>
+  Array.from(followListEl.value?.querySelectorAll<HTMLElement>('[data-test="follow-link-handle"]') ?? [])
+function startFollowDrag(e: PointerEvent, id: number) {
+  if (e.pointerType === 'mouse' && e.button !== 0) return
+  dragId.value = id
+  // Keep the moves coming once the pointer leaves the small handle.
+  ;(e.currentTarget as HTMLElement | null)?.setPointerCapture?.(e.pointerId)
+  e.preventDefault()
+}
+/** The dragged row goes where the pointer is: after every OTHER row whose
+ *  middle is above it. Rows are read from the DOM, in display order. */
+function onFollowDrag(e: PointerEvent) {
+  if (dragId.value === null) return
+  const list = followLinks.value
+  const from = list.findIndex((f) => f.id === dragId.value)
+  if (from < 0) return
+  const rows = followRows()
+  const to = rows.filter((r, k) => {
+    if (k === from) return false
+    const b = r.getBoundingClientRect()
+    return b.top + b.height / 2 < e.clientY
+  }).length
+  if (to === from) return
+  const [f] = list.splice(from, 1)
+  list.splice(to, 0, f)
+}
+function endFollowDrag() {
+  dragId.value = null
 }
 function removeFollowLink(i: number) {
   followLinks.value.splice(i, 1)
@@ -861,6 +915,13 @@ watch(() => props.resourceUid, () => {
 .share-field > span { font-size: .8rem; font-weight: 600; }
 .share-follow { border: 0; padding: 0; min-width: 0; }
 .share-follow-row { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin-bottom: .3rem; }
+.share-follow-row.dragging { opacity: .6; }
+/* touch-action: none, or a touch drag on the handle scrolls the page instead. */
+.share-drag {
+  touch-action: none; cursor: grab; user-select: none;
+  padding: .1rem .35rem; border: 0; background: transparent; color: var(--muted); font-size: 1rem;
+}
+.share-follow-row.dragging .share-drag { cursor: grabbing; }
 .share-follow-row input { flex: 1 1 12rem; min-width: 0; }
 .share-follow-row .share-err { flex-basis: 100%; }
 .share-follow-add { align-self: flex-start; margin-bottom: .2rem; }

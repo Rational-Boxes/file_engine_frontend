@@ -61,7 +61,9 @@ Besides who can watch, you can set:
   full proposal* and `https://www.example.com/proposal`. Each appears as a button
   under the player and opens in a new tab, so the video can end with an
   invitation to find out more. Choose **+ Add another link** for more, up to
-  five; they appear in the order you list them, and **✕** removes one. Use a
+  five; they appear in the order you list them. To change the order, drag a
+  link by its **⠿** handle (or select the handle and press the up or down
+  arrow key), and **✕** removes one. Use a
   full address starting with `https://`. If you leave a title empty, the site's
   name is shown. On a link that asks for an email address or code, viewers only
   see them once they are through to the video.

@@ -119,3 +119,69 @@ describe('ShareTab — several links with a video', () => {
     expect(w.get('[data-test="create"]').attributes('disabled')).toBeUndefined()
   })
 })
+
+describe('ShareTab — reordering the links', () => {
+  async function threeRows() {
+    const w = await mediaForm()
+    await w.get('[data-test="follow-link-add"]').trigger('click')
+    await w.get('[data-test="follow-link-add"]').trigger('click')
+    await fill(w, 0, 'A', 'https://example.com/a')
+    await fill(w, 1, 'B', 'https://example.com/b')
+    await fill(w, 2, 'C', 'https://example.com/c')
+    return w
+  }
+  const titles = (w: ReturnType<typeof mountTab>) =>
+    w.findAll('[data-test="follow-link-title"]').map((i) => (i.element as HTMLInputElement).value)
+  /** Lay the rows out 40px apart: jsdom has no layout of its own. */
+  function layOut(w: ReturnType<typeof mountTab>) {
+    w.findAll('[data-test="follow-link-row"]').forEach((r, k) => {
+      ;(r.element as HTMLElement).getBoundingClientRect = () =>
+        ({ top: k * 40, height: 40, bottom: k * 40 + 40, left: 0, right: 300, width: 300, x: 0, y: k * 40,
+           toJSON: () => ({}) }) as DOMRect
+    })
+  }
+
+  it('has no handle while there is only one row', async () => {
+    const w = await mediaForm()
+    expect(w.find('[data-test="follow-link-handle"]').exists()).toBe(false)
+  })
+
+  it('moves a row with the arrow keys, and sends the new order', async () => {
+    const w = await threeRows()
+    await w.findAll('[data-test="follow-link-handle"]')[0].trigger('keydown', { key: 'ArrowDown' })
+    expect(titles(w)).toEqual(['B', 'A', 'C'])
+    await w.findAll('[data-test="follow-link-handle"]')[2].trigger('keydown', { key: 'ArrowUp' })
+    expect(titles(w)).toEqual(['B', 'C', 'A'])
+    await w.findAll('[data-test="follow-link-handle"]')[0].trigger('keydown', { key: 'ArrowUp' })   // already first
+    expect(titles(w)).toEqual(['B', 'C', 'A'])
+    await w.get('[data-test="create"]').trigger('click')
+    await flushPromises()
+    expect(create.mock.calls[0][1].follow_links.map((f: { title: string }) => f.title)).toEqual(['B', 'C', 'A'])
+  })
+
+  it('drags a row to where the pointer is', async () => {
+    const w = await threeRows()
+    layOut(w)
+    const handle = w.findAll('[data-test="follow-link-handle"]')[0]
+    await handle.trigger('pointerdown', { pointerId: 1, pointerType: 'mouse', button: 0, clientY: 20 })
+    expect(w.findAll('[data-test="follow-link-row"]')[0].classes()).toContain('dragging')
+    await handle.trigger('pointermove', { pointerId: 1, clientY: 110 })   // past the middle of the last row
+    expect(titles(w)).toEqual(['B', 'C', 'A'])
+    layOut(w)
+    await handle.trigger('pointermove', { pointerId: 1, clientY: 50 })    // back between B and C
+    expect(titles(w)).toEqual(['B', 'A', 'C'])
+    await handle.trigger('pointerup', { pointerId: 1 })
+    expect(w.find('.dragging').exists()).toBe(false)
+    await handle.trigger('pointermove', { pointerId: 1, clientY: 0 })     // released: no effect
+    expect(titles(w)).toEqual(['B', 'A', 'C'])
+  })
+
+  it('ignores a right-button press', async () => {
+    const w = await threeRows()
+    layOut(w)
+    const handle = w.findAll('[data-test="follow-link-handle"]')[0]
+    await handle.trigger('pointerdown', { pointerId: 1, pointerType: 'mouse', button: 2, clientY: 20 })
+    await handle.trigger('pointermove', { pointerId: 1, clientY: 110 })
+    expect(titles(w)).toEqual(['A', 'B', 'C'])
+  })
+})
