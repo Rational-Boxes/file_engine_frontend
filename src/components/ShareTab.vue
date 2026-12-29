@@ -270,13 +270,17 @@
                       @pointerdown="startFollowDrag($event, f.id)" @pointermove="onFollowDrag"
                       @pointerup="endFollowDrag" @pointercancel="endFollowDrag"
                       @keydown.up.prevent="moveFollowLink(i, -1)" @keydown.down.prevent="moveFollowLink(i, 1)">⠿</button>
-              <input v-model="f.title" type="text" maxlength="120" placeholder="Link title, e.g. Read the full proposal"
-                     data-test="follow-link-title" />
-              <input v-model="f.url" type="url" maxlength="2048" placeholder="https://www.example.com/more"
-                     data-test="follow-link-url" />
-              <button v-if="followLinks.length > 1" type="button" class="share-btn" :aria-label="`Remove link ${i + 1}`"
+              <!-- Title over address, the same width; the handle and ✕ sit centred
+                   on the pair (a grid, so an error line below does not pull them
+                   off centre), and the row reads as one link. -->
+              <input v-model="f.title" class="share-follow-title" type="text" maxlength="120"
+                     placeholder="Link title, e.g. Read the full proposal" data-test="follow-link-title" />
+              <input v-model="f.url" class="share-follow-url" type="url" maxlength="2048"
+                     placeholder="https://www.example.com/more" data-test="follow-link-url" />
+              <small v-if="followErrors[i]" class="share-err share-follow-err" data-test="follow-link-error">{{ followErrors[i] }}</small>
+              <button v-if="followLinks.length > 1" type="button" class="share-btn share-follow-remove"
+                      :aria-label="`Remove link ${i + 1}`"
                       data-test="follow-link-remove" @click="removeFollowLink(i)">✕</button>
-              <small v-if="followErrors[i]" class="share-err" data-test="follow-link-error">{{ followErrors[i] }}</small>
             </div>
           </div>
           <button v-if="followLinks.length < FOLLOW_LINKS_MAX" type="button" class="share-btn share-follow-add"
@@ -914,7 +918,10 @@ watch(() => props.resourceUid, () => {
 .share-field { display: flex; flex-direction: column; gap: .2rem; margin-bottom: .6rem; }
 .share-field > span { font-size: .8rem; font-weight: 600; }
 .share-follow { border: 0; padding: 0; min-width: 0; }
-.share-follow-row { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin-bottom: .3rem; }
+.share-follow-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: .4rem; row-gap: .25rem; margin-bottom: .6rem;
+}
 .share-follow-row.dragging { opacity: .6; }
 /* touch-action: none, or a touch drag on the handle scrolls the page instead. */
 .share-drag {
@@ -922,8 +929,13 @@ watch(() => props.resourceUid, () => {
   padding: .1rem .35rem; border: 0; background: transparent; color: var(--muted); font-size: 1rem;
 }
 .share-follow-row.dragging .share-drag { cursor: grabbing; }
-.share-follow-row input { flex: 1 1 12rem; min-width: 0; }
-.share-follow-row .share-err { flex-basis: 100%; }
+.share-follow-title, .share-follow-url { grid-column: 2; width: 100%; box-sizing: border-box; min-width: 0; }
+.share-follow-title { grid-row: 1; }
+.share-follow-url { grid-row: 2; }
+.share-follow-err { grid-column: 2; grid-row: 3; }
+/* Both span the two inputs only, and centre on them. */
+.share-drag { grid-column: 1; grid-row: 1 / 3; align-self: center; }
+.share-follow-remove { grid-column: 3; grid-row: 1 / 3; align-self: center; }
 .share-follow-add { align-self: flex-start; margin-bottom: .2rem; }
 .share-check { display: flex; gap: .4rem; align-items: flex-start; margin-bottom: .6rem; }
 /* Themed explicitly. The global `button { color: inherit }` rule gives a button
