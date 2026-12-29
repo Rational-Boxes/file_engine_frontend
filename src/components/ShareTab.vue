@@ -254,15 +254,39 @@
           </label>
         </template>
 
-        <!-- A sign-off: "for more information, follow this link" (opens in a new tab). -->
+        <!-- Sign-offs: "for more information, follow these links" (each opens in
+             a new tab), shown under the player in this order. -->
         <fieldset class="share-field share-follow" data-test="follow-link">
-          <span>Link to show with the video (optional)</span>
-          <input v-model="followTitle" type="text" maxlength="120" placeholder="Link title, e.g. Read the full proposal"
-                 data-test="follow-link-title" />
-          <input v-model="followUrl" type="url" maxlength="2048" placeholder="https://www.example.com/more"
-                 data-test="follow-link-url" />
-          <small v-if="followError" class="share-err" data-test="follow-link-error">{{ followError }}</small>
-          <small v-else class="muted">Shown under the player and opened in a new tab.</small>
+          <span>Links to show with the video (optional)</span>
+          <div ref="followListEl" class="share-follow-list">
+            <div v-for="(f, i) in followLinks" :key="f.id" class="share-follow-row"
+                 :class="{ dragging: dragId === f.id }" data-test="follow-link-row">
+              <!-- Reorder by dragging this handle (mouse, touch or pen: pointer
+                   events, since HTML5 drag-and-drop never fires on touch), or
+                   focus it and use the arrow keys. -->
+              <button v-if="followLinks.length > 1" type="button" class="share-drag"
+                      :aria-label="`Move link ${i + 1} of ${followLinks.length} (drag, or use the up and down arrow keys)`"
+                      title="Drag to reorder" data-test="follow-link-handle"
+                      @pointerdown="startFollowDrag($event, f.id)" @pointermove="onFollowDrag"
+                      @pointerup="endFollowDrag" @pointercancel="endFollowDrag"
+                      @keydown.up.prevent="moveFollowLink(i, -1)" @keydown.down.prevent="moveFollowLink(i, 1)">⠿</button>
+              <!-- Title over address, the same width; the handle and ✕ sit centred
+                   on the pair (a grid, so an error line below does not pull them
+                   off centre), and the row reads as one link. -->
+              <input v-model="f.title" class="share-follow-title" type="text" maxlength="120"
+                     placeholder="Link title, e.g. Read the full proposal" data-test="follow-link-title" />
+              <input v-model="f.url" class="share-follow-url" type="url" maxlength="2048"
+                     placeholder="https://www.example.com/more" data-test="follow-link-url" />
+              <small v-if="followErrors[i]" class="share-err share-follow-err" data-test="follow-link-error">{{ followErrors[i] }}</small>
+              <button v-if="followLinks.length > 1" type="button" class="share-btn share-follow-remove"
+                      :aria-label="`Remove link ${i + 1}`"
+                      data-test="follow-link-remove" @click="removeFollowLink(i)">✕</button>
+            </div>
+          </div>
+          <button v-if="followLinks.length < FOLLOW_LINKS_MAX" type="button" class="share-btn share-follow-add"
+                  data-test="follow-link-add" @click="addFollowLink">+ Add another link</button>
+          <small class="muted">Shown under the player, in this order, each opened in a new tab
+            (up to {{ FOLLOW_LINKS_MAX }}).</small>
         </fieldset>
 
         <label class="share-field">
@@ -465,18 +489,76 @@ const displayName = ref('')
 const confirmPublic = ref(false)
 const embedInput = ref('')
 const maxViewers = ref<number | null>(null)
-const followUrl = ref('')
-const followTitle = ref('')
+/** The server's limit (share_service FOLLOW_LINKS_MAX). */
+const FOLLOW_LINKS_MAX = 5
+let followSeq = 0
+const blankFollow = () => ({ id: ++followSeq, title: '', url: '' })
+const followLinks = ref([blankFollow()])
+function addFollowLink() {
+  if (followLinks.value.length < FOLLOW_LINKS_MAX) followLinks.value.push(blankFollow())
+}
+/** Keyboard reorder: one place up or down, keeping focus on the moved handle. */
+function moveFollowLink(i: number, by: -1 | 1) {
+  const j = i + by
+  const list = followLinks.value
+  if (j < 0 || j >= list.length) return
+  const [f] = list.splice(i, 1)
+  list.splice(j, 0, f)
+  void nextTick(() => followHandles()[j]?.focus())
+}
+const followListEl = ref<HTMLElement | null>(null)
+const dragId = ref<number | null>(null)
+const followRows = () =>
+  Array.from(followListEl.value?.querySelectorAll<HTMLElement>('[data-test="follow-link-row"]') ?? [])
+const followHandles = () =>
+  Array.from(followListEl.value?.querySelectorAll<HTMLElement>('[data-test="follow-link-handle"]') ?? [])
+function startFollowDrag(e: PointerEvent, id: number) {
+  if (e.pointerType === 'mouse' && e.button !== 0) return
+  dragId.value = id
+  // Keep the moves coming once the pointer leaves the small handle.
+  ;(e.currentTarget as HTMLElement | null)?.setPointerCapture?.(e.pointerId)
+  e.preventDefault()
+}
+/** The dragged row goes where the pointer is: after every OTHER row whose
+ *  middle is above it. Rows are read from the DOM, in display order. */
+function onFollowDrag(e: PointerEvent) {
+  if (dragId.value === null) return
+  const list = followLinks.value
+  const from = list.findIndex((f) => f.id === dragId.value)
+  if (from < 0) return
+  const rows = followRows()
+  const to = rows.filter((r, k) => {
+    if (k === from) return false
+    const b = r.getBoundingClientRect()
+    return b.top + b.height / 2 < e.clientY
+  }).length
+  if (to === from) return
+  const [f] = list.splice(from, 1)
+  list.splice(to, 0, f)
+}
+function endFollowDrag() {
+  dragId.value = null
+}
+function removeFollowLink(i: number) {
+  followLinks.value.splice(i, 1)
+  if (!followLinks.value.length) followLinks.value.push(blankFollow())
+}
 /** The same rule the server applies, said before the round trip. */
-const followError = computed(() => {
-  const u = followUrl.value.trim()
-  if (!u) return followTitle.value.trim() ? 'Add the link address for this title.' : ''
+function followRowError(f: { title: string; url: string }): string {
+  const u = f.url.trim()
+  if (!u) return f.title.trim() ? 'Add the link address for this title.' : ''
   try {
     const p = new URL(u)
     if ((p.protocol === 'http:' || p.protocol === 'https:') && p.hostname && !p.username && !p.password) return ''
   } catch { /* fall through */ }
   return 'Use a full address starting with https://'
-})
+}
+const followErrors = computed(() => followLinks.value.map(followRowError))
+const followError = computed(() => followErrors.value.find(Boolean) ?? '')
+/** What is sent: the filled rows, in order; a blank row is just unused space. */
+const followPayload = computed(() => followLinks.value
+  .filter((f) => f.url.trim())
+  .map((f) => ({ url: f.url.trim(), ...(f.title.trim() ? { title: f.title.trim() } : {}) })))
 
 const isAudio = computed(() => AUDIO_RE.test(props.name))
 const isMediaFile = computed(() => !props.isFolder && (VIDEO_RE.test(props.name) || isAudio.value))
@@ -665,10 +747,7 @@ async function create() {
       ...(accessMode.value === 'open' ? { confirm_public: confirmPublic.value } : {}),
       ...(origins.length ? { allowed_embed_origins: origins } : {}),
       ...(maxViewers.value ? { max_viewers: maxViewers.value } : {}),
-      ...(followUrl.value.trim() ? {
-        follow_link_url: followUrl.value.trim(),
-        ...(followTitle.value.trim() ? { follow_link_title: followTitle.value.trim() } : {}),
-      } : {}),
+      ...(followPayload.value.length ? { follow_links: followPayload.value } : {}),
     } : {
       kind: form.value.kind,
       recipients: recipientList.value,
@@ -839,6 +918,25 @@ watch(() => props.resourceUid, () => {
 .share-field { display: flex; flex-direction: column; gap: .2rem; margin-bottom: .6rem; }
 .share-field > span { font-size: .8rem; font-weight: 600; }
 .share-follow { border: 0; padding: 0; min-width: 0; }
+.share-follow-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: .4rem; row-gap: .25rem; margin-bottom: .6rem;
+}
+.share-follow-row.dragging { opacity: .6; }
+/* touch-action: none, or a touch drag on the handle scrolls the page instead. */
+.share-drag {
+  touch-action: none; cursor: grab; user-select: none;
+  padding: .1rem .35rem; border: 0; background: transparent; color: var(--muted); font-size: 1rem;
+}
+.share-follow-row.dragging .share-drag { cursor: grabbing; }
+.share-follow-title, .share-follow-url { grid-column: 2; width: 100%; box-sizing: border-box; min-width: 0; }
+.share-follow-title { grid-row: 1; }
+.share-follow-url { grid-row: 2; }
+.share-follow-err { grid-column: 2; grid-row: 3; }
+/* Both span the two inputs only, and centre on them. */
+.share-drag { grid-column: 1; grid-row: 1 / 3; align-self: center; }
+.share-follow-remove { grid-column: 3; grid-row: 1 / 3; align-self: center; }
+.share-follow-add { align-self: flex-start; margin-bottom: .2rem; }
 .share-check { display: flex; gap: .4rem; align-items: flex-start; margin-bottom: .6rem; }
 /* Themed explicitly. The global `button { color: inherit }` rule gives a button
    the theme ink, which in dark mode is LIGHT — so a button that sets no

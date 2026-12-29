@@ -57,7 +57,10 @@ export interface MediaSession {
   sources: MediaSource[]
   tracking: boolean
   beacon?: string
-  /** The creator's sign-off link, given with the video (never before the gate). */
+  /** The creator's sign-off links, in order, given with the video (never
+   *  before the gate). */
+  follow_links?: { url: string; title: string }[]
+  /** The first of them: all a server from before the list sends. */
   follow_link?: { url: string; title: string }
 }
 

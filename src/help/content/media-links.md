@@ -57,12 +57,16 @@ Besides who can watch, you can set:
 - **Sites that may embed it.** The websites allowed to show the player on their
   own pages, such as `https://www.example.com`. A public link can use `*` for
   anywhere.
-- **Link to show with the video.** A title and a web address, such as *Read the
-  full proposal* and `https://www.example.com/proposal`. It appears as a button
+- **Links to show with the video.** A title and a web address, such as *Read the
+  full proposal* and `https://www.example.com/proposal`. Each appears as a button
   under the player and opens in a new tab, so the video can end with an
-  invitation to find out more. Use a full address starting with `https://`. If
-  you leave the title empty, the site's name is shown. On a link that asks for an
-  email address or code, viewers only see it once they are through to the video.
+  invitation to find out more. Choose **+ Add another link** for more, up to
+  five; they appear in the order you list them. To change the order, drag a
+  link by its **⠿** handle (or select the handle and press the up or down
+  arrow key), and **✕** removes one. Use a
+  full address starting with `https://`. If you leave a title empty, the site's
+  name is shown. On a link that asks for an email address or code, viewers only
+  see them once they are through to the video.
 - **At most this many people.** A cap on how many different people can watch.
   Leave it empty for no limit.
 - **Expiry** and a private **note**, as for any share link.
@@ -108,7 +112,7 @@ or simply press play.
   also choose a quality themselves.
 - There is no download button. The link plays the video; it does not hand over
   the file.
-- If you added a link to show with the video, it appears under the player.
+- If you added links to show with the video, they appear under the player.
 
 ## Who watched
 
