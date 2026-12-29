@@ -49,9 +49,12 @@
       </span>
     </p>
 
-    <p v-if="link.follow_link_url" class="mld-state" data-test="follow-link">
+    <p v-if="followList.length" class="mld-state" data-test="follow-link">
       Viewers are offered:
-      <a :href="link.follow_link_url" target="_blank" rel="noopener noreferrer">{{ link.follow_link_title || link.follow_link_url }} ↗</a>
+      <template v-for="(f, i) in followList" :key="i">
+        <template v-if="i">, </template>
+        <a :href="f.url" target="_blank" rel="noopener noreferrer">{{ f.title || f.url }} ↗</a>
+      </template>
     </p>
 
     <!-- ── egress ────────────────────────────────────────────────────── -->
@@ -199,6 +202,10 @@ let timer: ReturnType<typeof setTimeout> | null = null
 const recipients = ref<ShareRecipient[]>([])
 const newEmail = ref('')
 const verified = computed(() => props.link.access_mode === 'verified')
+/** The sign-off links, in order. A link from before the list has the pair only. */
+const followList = computed(() => props.link.follow_links
+  ?? (props.link.follow_link_url
+    ? [{ url: props.link.follow_link_url, title: props.link.follow_link_title || '' }] : []))
 const gated = computed(() => verified.value || props.link.access_mode === 'claimed')
 const canWiden = computed(() => canWidenLink(props.link.status))
 const deadLabel = computed(() => (

@@ -111,10 +111,11 @@
         data-test="player"
       />
 
-      <!-- The sender's sign-off link: a new tab, no opener, no referrer. -->
-      <p v-if="session && followHref" class="ml-follow" data-test="follow-link">
-        <a class="ml-btn primary" :href="followHref" target="_blank" rel="noopener noreferrer">
-          {{ session.follow_link?.title || followHost }} ↗
+      <!-- The sender's sign-off links: each a new tab, no opener, no referrer. -->
+      <p v-if="session && follows.length" class="ml-follow" data-test="follow-link">
+        <a v-for="f in follows" :key="f.href" class="ml-btn primary" :href="f.href"
+           target="_blank" rel="noopener noreferrer" data-test="follow-link-item">
+          {{ f.title }} ↗
         </a>
       </p>
 
@@ -168,17 +169,19 @@ const claimNotice = computed(() => (peek.value?.tracking
   ? `By clicking Watch, you agree that the sender can see whether and how much of this you ${
     peek.value?.kind === 'audio' ? 'listen to' : 'watch'}.`
   : 'By clicking Watch, you agree that your address is shared with the sender.'))
-/** Only an http(s) address becomes a link, whatever the server sent. */
-const followUrlObj = computed(() => {
-  const raw = session.value?.follow_link?.url
-  if (!raw) return null
-  try {
-    const u = new URL(raw)
-    return u.protocol === 'https:' || u.protocol === 'http:' ? u : null
-  } catch { return null }
+/** Only an http(s) address becomes a link, whatever the server sent. A server
+ *  from before the list sends `follow_link` alone. */
+const follows = computed(() => {
+  const s = session.value
+  const raw = s?.follow_links ?? (s?.follow_link ? [s.follow_link] : [])
+  return raw.flatMap((f) => {
+    try {
+      const u = new URL(f.url)
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') return []
+      return [{ href: u.href, title: f.title || u.host }]
+    } catch { return [] }
+  })
 })
-const followHref = computed(() => followUrlObj.value?.href ?? '')
-const followHost = computed(() => followUrlObj.value?.host ?? '')
 const absSources = computed(() => (session.value?.sources ?? []).map((s) => ({ ...s, url: door.abs(s.url) })))
 
 // Only the door's own refusal means the link is dead. Everything else — a 429
@@ -294,5 +297,5 @@ onBeforeUnmount(() => { if (poll) clearTimeout(poll) })
 .ml-err { color: var(--danger); margin: 0; }
 .ml-small { font-size: .8rem; color: var(--muted); margin: 0; }
 .ml-dl { margin: 0; }
-.ml-follow { margin: 0; text-align: center; }
+.ml-follow { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
 </style>

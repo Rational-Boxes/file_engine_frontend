@@ -249,6 +249,25 @@ describe('MediaLanding', () => {
     expect(w.find('[data-test="follow-link"]').exists()).toBe(false)
   })
 
+  it("shows every one of the sender's links, in order, skipping a non-http one", async () => {
+    replies.session = respond(200, { ...SESSION, follow_links: [
+      { url: 'https://example.com/report', title: 'The report' },
+      { url: 'javascript:alert(1)', title: 'x' },
+      { url: 'https://example.org/book', title: '' }] })
+    const w = await mountIt()
+    await w.get('[data-test="play"]').trigger('click')
+    await flushPromises()
+    const items = w.findAll('[data-test="follow-link-item"]')
+    expect(items.map((a) => a.attributes('href'))).toEqual(
+      ['https://example.com/report', 'https://example.org/book'])
+    expect(items[0].text()).toContain('The report')
+    expect(items[1].text()).toContain('example.org')                  // untitled: the host
+    for (const a of items) {
+      expect(a.attributes('target')).toBe('_blank')
+      expect(a.attributes('rel')).toBe('noopener noreferrer')
+    }
+  })
+
   it('wires the beacon only when tracking is on', async () => {
     replies.session = respond(200, { ...SESSION, tracking: false, beacon: undefined })
     replies.peek = respond(200, { ...PEEK, tracking: false })

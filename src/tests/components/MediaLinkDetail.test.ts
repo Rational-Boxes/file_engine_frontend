@@ -88,6 +88,15 @@ describe('MediaLinkDetail', () => {
     expect(a.text()).toContain('Read more')
   })
 
+  it('lists every link the viewers are offered, in order', async () => {
+    audience.mockResolvedValue(aud([]))
+    const w = await mountIt({
+      follow_link_url: 'https://example.com/a', follow_link_title: 'A',
+      follow_links: [{ url: 'https://example.com/a', title: 'A' }, { url: 'https://example.com/b', title: 'B' }] })
+    const links = w.findAll('[data-test="follow-link"] a')
+    expect(links.map((a) => a.attributes('href'))).toEqual(['https://example.com/a', 'https://example.com/b'])
+  })
+
   it('never shows "no playback data" as 0% watched', async () => {
     audience.mockResolvedValue(aud([row({})]))
     const w = await mountIt()

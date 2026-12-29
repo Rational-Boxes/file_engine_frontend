@@ -254,15 +254,23 @@
           </label>
         </template>
 
-        <!-- A sign-off: "for more information, follow this link" (opens in a new tab). -->
+        <!-- Sign-offs: "for more information, follow these links" (each opens in
+             a new tab), shown under the player in this order. -->
         <fieldset class="share-field share-follow" data-test="follow-link">
-          <span>Link to show with the video (optional)</span>
-          <input v-model="followTitle" type="text" maxlength="120" placeholder="Link title, e.g. Read the full proposal"
-                 data-test="follow-link-title" />
-          <input v-model="followUrl" type="url" maxlength="2048" placeholder="https://www.example.com/more"
-                 data-test="follow-link-url" />
-          <small v-if="followError" class="share-err" data-test="follow-link-error">{{ followError }}</small>
-          <small v-else class="muted">Shown under the player and opened in a new tab.</small>
+          <span>Links to show with the video (optional)</span>
+          <div v-for="(f, i) in followLinks" :key="f.id" class="share-follow-row" data-test="follow-link-row">
+            <input v-model="f.title" type="text" maxlength="120" placeholder="Link title, e.g. Read the full proposal"
+                   data-test="follow-link-title" />
+            <input v-model="f.url" type="url" maxlength="2048" placeholder="https://www.example.com/more"
+                   data-test="follow-link-url" />
+            <button v-if="followLinks.length > 1" type="button" class="share-btn" :aria-label="`Remove link ${i + 1}`"
+                    data-test="follow-link-remove" @click="removeFollowLink(i)">✕</button>
+            <small v-if="followErrors[i]" class="share-err" data-test="follow-link-error">{{ followErrors[i] }}</small>
+          </div>
+          <button v-if="followLinks.length < FOLLOW_LINKS_MAX" type="button" class="share-btn share-follow-add"
+                  data-test="follow-link-add" @click="addFollowLink">+ Add another link</button>
+          <small class="muted">Shown under the player, in this order, each opened in a new tab
+            (up to {{ FOLLOW_LINKS_MAX }}).</small>
         </fieldset>
 
         <label class="share-field">
@@ -465,18 +473,34 @@ const displayName = ref('')
 const confirmPublic = ref(false)
 const embedInput = ref('')
 const maxViewers = ref<number | null>(null)
-const followUrl = ref('')
-const followTitle = ref('')
+/** The server's limit (share_service FOLLOW_LINKS_MAX). */
+const FOLLOW_LINKS_MAX = 5
+let followSeq = 0
+const blankFollow = () => ({ id: ++followSeq, title: '', url: '' })
+const followLinks = ref([blankFollow()])
+function addFollowLink() {
+  if (followLinks.value.length < FOLLOW_LINKS_MAX) followLinks.value.push(blankFollow())
+}
+function removeFollowLink(i: number) {
+  followLinks.value.splice(i, 1)
+  if (!followLinks.value.length) followLinks.value.push(blankFollow())
+}
 /** The same rule the server applies, said before the round trip. */
-const followError = computed(() => {
-  const u = followUrl.value.trim()
-  if (!u) return followTitle.value.trim() ? 'Add the link address for this title.' : ''
+function followRowError(f: { title: string; url: string }): string {
+  const u = f.url.trim()
+  if (!u) return f.title.trim() ? 'Add the link address for this title.' : ''
   try {
     const p = new URL(u)
     if ((p.protocol === 'http:' || p.protocol === 'https:') && p.hostname && !p.username && !p.password) return ''
   } catch { /* fall through */ }
   return 'Use a full address starting with https://'
-})
+}
+const followErrors = computed(() => followLinks.value.map(followRowError))
+const followError = computed(() => followErrors.value.find(Boolean) ?? '')
+/** What is sent: the filled rows, in order; a blank row is just unused space. */
+const followPayload = computed(() => followLinks.value
+  .filter((f) => f.url.trim())
+  .map((f) => ({ url: f.url.trim(), ...(f.title.trim() ? { title: f.title.trim() } : {}) })))
 
 const isAudio = computed(() => AUDIO_RE.test(props.name))
 const isMediaFile = computed(() => !props.isFolder && (VIDEO_RE.test(props.name) || isAudio.value))
@@ -665,10 +689,7 @@ async function create() {
       ...(accessMode.value === 'open' ? { confirm_public: confirmPublic.value } : {}),
       ...(origins.length ? { allowed_embed_origins: origins } : {}),
       ...(maxViewers.value ? { max_viewers: maxViewers.value } : {}),
-      ...(followUrl.value.trim() ? {
-        follow_link_url: followUrl.value.trim(),
-        ...(followTitle.value.trim() ? { follow_link_title: followTitle.value.trim() } : {}),
-      } : {}),
+      ...(followPayload.value.length ? { follow_links: followPayload.value } : {}),
     } : {
       kind: form.value.kind,
       recipients: recipientList.value,
@@ -839,6 +860,10 @@ watch(() => props.resourceUid, () => {
 .share-field { display: flex; flex-direction: column; gap: .2rem; margin-bottom: .6rem; }
 .share-field > span { font-size: .8rem; font-weight: 600; }
 .share-follow { border: 0; padding: 0; min-width: 0; }
+.share-follow-row { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin-bottom: .3rem; }
+.share-follow-row input { flex: 1 1 12rem; min-width: 0; }
+.share-follow-row .share-err { flex-basis: 100%; }
+.share-follow-add { align-self: flex-start; margin-bottom: .2rem; }
 .share-check { display: flex; gap: .4rem; align-items: flex-start; margin-bottom: .6rem; }
 /* Themed explicitly. The global `button { color: inherit }` rule gives a button
    the theme ink, which in dark mode is LIGHT — so a button that sets no

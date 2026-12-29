@@ -248,8 +248,8 @@ describe('ShareTab — media', () => {
     expect(w.find('[data-test="follow-link-error"]').exists()).toBe(false)
     await w.get('[data-test="create"]').trigger('click')
     await flushPromises()
-    expect(create.mock.calls[0][1]).toMatchObject({ follow_link_url: 'https://example.com/p',
-                                                     follow_link_title: 'Read the proposal' })
+    expect(create.mock.calls[0][1]).toMatchObject({
+      follow_links: [{ url: 'https://example.com/p', title: 'Read the proposal' }] })
   })
 
   it('sends no sign-off fields when none is given', async () => {
@@ -263,6 +263,7 @@ describe('ShareTab — media', () => {
     await flushPromises()
     expect(create.mock.calls[0][1]).not.toHaveProperty('follow_link_url')
     expect(create.mock.calls[0][1]).not.toHaveProperty('follow_link_title')
+    expect(create.mock.calls[0][1]).not.toHaveProperty('follow_links')
   })
 
   it('offers the three embed snippets only for an embeddable link', async () => {

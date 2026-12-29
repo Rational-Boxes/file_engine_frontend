@@ -56,6 +56,12 @@ export function canWidenLink(status?: ShareStatus): boolean {
 export type AccessMode = 'verified' | 'claimed' | 'open'
 export type MediaState = 'pending_media' | 'ready' | 'failed'
 
+/** A link shown under a media link's player ("for more information…"). */
+export interface FollowLink {
+  url: string
+  title: string
+}
+
 export interface ShareLink {
   link_uid: string
   kind: ShareKindValue
@@ -88,6 +94,8 @@ export interface ShareLink {
   /** The sign-off link shown under the player (opens in a new tab). */
   follow_link_url?: string | null
   follow_link_title?: string | null
+  /** Every sign-off link, in order (the pair above is the first of them). */
+  follow_links?: FollowLink[]
   media_state?: MediaState | null
   /** The source version the link currently plays (the newest PUBLISHED one). */
   media_version?: string | null
@@ -186,6 +194,9 @@ export interface CreateShareLinkRequest {
    *  The title defaults to the link's host on the server. */
   follow_link_url?: string
   follow_link_title?: string
+  /** Several such links, shown in this order (at most 5). Send this or the
+   *  single pair above, not both. */
+  follow_links?: { url: string; title?: string }[]
 }
 
 /** What this deployment's share links can do (share_service /capabilities). */
