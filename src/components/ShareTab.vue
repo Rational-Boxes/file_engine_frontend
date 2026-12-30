@@ -357,10 +357,12 @@
           v-model.number="budgetField"
           type="number"
           min="1"
-          :max="form.kind === ShareKind.UPLOAD ? undefined : 100"
+          :max="form.kind === ShareKind.UPLOAD ? undefined : MAX_USES_CAP"
           :disabled="form.kind !== ShareKind.UPLOAD && !form.limit_uses"
+          :aria-invalid="budgetError ? 'true' : undefined"
           data-test="uses-budget"
         />
+        <small v-if="budgetError" class="share-err" data-test="uses-budget-error">{{ budgetError }}</small>
       </label>
 
       <label v-if="form.kind === ShareKind.FOLDER" class="share-check">
@@ -472,7 +474,20 @@ const form = ref({
   limit_uses: true,
   note: '',
 })
+// v-model.number hands back the raw string ('' for an empty box) when the box
+// does not parse, whatever the declared type, hence the typeof below.
 const budgetField = ref(5)
+/** The server's default cap on a chosen download count (share_service
+ *  SHARE_MAX_USES_CAP). The attributes on the box are only hints, and 0 is the
+ *  server's "unlimited" sentinel, so a ticked "Limit downloads" must never
+ *  send anything outside 1..cap. */
+const MAX_USES_CAP = 100
+const budgetError = computed(() => {
+  if (isMedia.value || form.value.kind === ShareKind.UPLOAD || !form.value.limit_uses) return ''
+  const n = budgetField.value
+  return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= MAX_USES_CAP
+    ? '' : `Enter a whole number from 1 to ${MAX_USES_CAP}.`
+})
 
 // ── media (MEDIA_SHARE.md §10) ────────────────────────────────────────────
 const VIDEO_RE = /\.(mp4|m4v|mov|webm|mkv|avi|wmv|mpg|mpeg|3gp|ogv)$/i
@@ -575,7 +590,7 @@ const viewEstimate = computed(() => {
 })
 
 const canCreate = computed(() => {
-  if (!isMedia.value) return recipientList.value.length > 0
+  if (!isMedia.value) return recipientList.value.length > 0 && !budgetError.value
   if (followError.value) return false
   if (accessMode.value === 'verified') return recipientList.value.length > 0
   if (accessMode.value === 'open') return confirmPublic.value && !!displayName.value.trim()
@@ -733,6 +748,7 @@ async function load() {
 }
 
 async function create() {
+  if (!canCreate.value) return
   busy.value = true
   error.value = ''
   try {

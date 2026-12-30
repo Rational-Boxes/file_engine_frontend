@@ -16,9 +16,11 @@
 // Human-readable byte size. Note: file_engine_core currently reports 0 for file
 // sizes (a known, deferred core bug), so this will show "0 B" until that's fixed.
 export function formatSize(bytes: number): string {
-  if (!bytes || bytes < 0) return '0 B'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  const i = Math.floor(Math.log(bytes) / Math.log(1024))
+  if (!bytes || bytes < 0 || !Number.isFinite(bytes)) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB']
+  // Clamped both ways: below 1 byte the log is negative, and past the table
+  // (or at 1024^k - 1, through float rounding) it would index off the end.
+  const i = Math.min(Math.max(Math.floor(Math.log(bytes) / Math.log(1024)), 0), units.length - 1)
   return `${(bytes / Math.pow(1024, i)).toFixed(i ? 1 : 0)} ${units[i]}`
 }
 

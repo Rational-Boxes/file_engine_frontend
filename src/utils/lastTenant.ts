@@ -96,7 +96,15 @@ function readCookie(): string | null {
   if (typeof document === 'undefined') return null
   for (const part of document.cookie.split(';')) {
     const [k, ...v] = part.trim().split('=')
-    if (k === KEY) return decodeURIComponent(v.join('=')) || null
+    if (k === KEY) {
+      // Scoped to the parent domain, so any sibling subdomain can set it: a
+      // malformed escape is "nothing remembered", not a throw.
+      try {
+        return decodeURIComponent(v.join('=')) || null
+      } catch {
+        return null
+      }
+    }
   }
   return null
 }

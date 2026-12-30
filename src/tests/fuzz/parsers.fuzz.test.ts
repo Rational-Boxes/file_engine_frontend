@@ -51,6 +51,9 @@ describe('fuzz: safeRedirect (open-redirect guard)', () => {
       // Never an absolute URL with a scheme, whatever came in.
       expect(out, msg).not.toMatch(/^[a-z][a-z0-9+.-]*:/i)
       if (typeof raw !== 'string') expect(out, msg).toBe('/dashboard')
+      // Same origin as the browser's own URL parser sees it (backslash, tab
+      // and newline forms of //host included: B2).
+      expect(new URL(out, 'https://acme.example.com').origin, msg).toBe('https://acme.example.com')
     })
   })
 })
@@ -99,22 +102,22 @@ describe('fuzz: tenantFromHostname', () => {
 })
 
 describe('fuzz: formatSize', () => {
-  const SHAPE = /^\d+(\.\d)? (B|KB|MB|GB|TB)$/
+  const UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB']
+  const SHAPE = /^\d+(\.\d)? (B|KB|MB|GB|TB|PB|EB|ZB|YB)$/
   it('is "0 B" for zero, negatives and NaN', () => {
     for (const b of [0, -0, -1, -Number.MAX_VALUE, -Infinity, NaN, -(2 ** 63)]) {
       expect(formatSize(b), where('formatSize', 0, b)).toBe('0 B')
     }
   })
 
-  // The unit table stops at TB; from ~1 PB up (and, through float rounding,
-  // already at 1024^5 - 1) the unit is `undefined` — pinned in knownBugs.test.ts.
-  // This property covers the range the table can express.
-  const TOP = 1023 * 1024 ** 4
-  it('in range [1, 1023 TB] gives "<n> <unit>" with n below 1024.05', () => {
+  // The unit table runs to YB (B1 fixed it stopping at TB); this property
+  // covers everything the table can express.
+  const TOP = 1023 * 1024 ** 8
+  it('in range [1, 1023 YB] gives "<n> <unit>" with n below 1024.05', () => {
     const r = rng()
-    const inputs = [1, 1023, 1024, 1025, 1024 ** 2, 1024 ** 3, 1024 ** 4, TOP,
-                    2 ** 31, 2 ** 32, 1023.9999]
-    for (let i = 0; i < N; i++) inputs.push(1 + r.next() * (Math.min(1024 ** r.int(0, 5), TOP) - 1))
+    const inputs = [1, 1023, 1024, 1025, 1024 ** 2, 1024 ** 3, 1024 ** 4, 1024 ** 5 - 1, 1024 ** 5,
+                    2 ** 63, 2 ** 64, 1024 ** 8, TOP, 2 ** 31, 2 ** 32, 1023.9999]
+    for (let i = 0; i < N; i++) inputs.push(1 + r.next() * (Math.min(1024 ** r.int(0, 9), TOP) - 1))
     inputs.forEach((b, i) => {
       const out = formatSize(b)
       const msg = where('formatSize', i, b)
@@ -122,7 +125,7 @@ describe('fuzz: formatSize', () => {
       expect(Number(out.split(' ')[0]), msg).toBeLessThan(1024.05)
       // Round-trip within the precision shown.
       const [num, unit] = out.split(' ')
-      const back = Number(num) * 1024 ** ['B', 'KB', 'MB', 'GB', 'TB'].indexOf(unit)
+      const back = Number(num) * 1024 ** UNITS.indexOf(unit)
       expect(Math.abs(back - b) / b, msg).toBeLessThan(unit === 'B' ? 0.5 : 0.05)
     })
   })

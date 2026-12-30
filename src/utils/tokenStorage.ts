@@ -51,8 +51,19 @@ class SecureTokenStorage {
     
     const stored = localStorage.getItem(this.storageKey)
     if (stored) {
-      this.currentTokens = JSON.parse(stored)
-      return this.currentTokens
+      // A corrupt value reads as signed out and is dropped, rather than
+      // throwing out of every caller (the auth store's state() among them).
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(stored)
+      } catch {
+        parsed = null
+      }
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        this.currentTokens = parsed as TokenData
+        return this.currentTokens
+      }
+      this.clearTokens()
     }
     
     return null

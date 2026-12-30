@@ -172,8 +172,8 @@ export default [
   {
     id: 'M24', file: 'src/utils/format.ts',
     what: 'formatSize unit index off by one',
-    from: 'const i = Math.floor(Math.log(bytes) / Math.log(1024))',
-    to: 'const i = Math.ceil(Math.log(bytes) / Math.log(1024))',
+    from: 'Math.max(Math.floor(Math.log(bytes) / Math.log(1024)), 0)',
+    to: 'Math.max(Math.ceil(Math.log(bytes) / Math.log(1024)), 0)',
     tests: ['src/tests/utils/format.test.ts'],
   },
   {
@@ -203,5 +203,47 @@ export default [
     from: 'return PERM_BITS.filter((p) => (mask & p.bit) !== 0)',
     to: 'return PERM_BITS.filter((p) => (mask | p.bit) !== 0)',
     tests: ['src/tests/utils/permissions.test.ts', 'src/tests/fuzz/parsers.fuzz.test.ts'],
+  },
+  {
+    id: 'M29', file: 'src/components/ShareTab.vue',
+    what: 'B5: "Limit downloads" count no longer bounded (0 = unlimited sent)',
+    from: 'n >= 1 && n <= MAX_USES_CAP',
+    to: 'n >= 0',
+    tests: ['src/tests/fuzz/knownBugs.test.ts', 'src/tests/fuzz/shareTab.fuzz.test.ts'],
+  },
+  {
+    id: 'M30', file: 'src/components/ShareTab.vue',
+    what: 'B5: Create no longer blocked by the count error',
+    from: 'return recipientList.value.length > 0 && !budgetError.value',
+    to: 'return recipientList.value.length > 0',
+    tests: ['src/tests/fuzz/knownBugs.test.ts', 'src/tests/fuzz/shareTab.fuzz.test.ts'],
+  },
+  {
+    id: 'M31', file: 'src/utils/redirect.ts',
+    what: 'B2: backslash / whitespace / control-character forms of //host accepted',
+    from: "&& !/[\\\\\\s\\x00-\\x1f\\x7f]/.test(raw)",
+    to: '',
+    tests: ['src/tests/fuzz/knownBugs.test.ts', 'src/tests/fuzz/parsers.fuzz.test.ts'],
+  },
+  {
+    id: 'M32', file: 'src/utils/tokenStorage.ts',
+    what: 'B3: corrupt fileengine_auth is no longer cleared',
+    from: '        return this.currentTokens\n      }\n      this.clearTokens()\n',
+    to: '        return this.currentTokens\n      }\n',
+    tests: ['src/tests/fuzz/knownBugs.test.ts'],
+  },
+  {
+    id: 'M33', file: 'src/utils/lastTenant.ts',
+    what: 'B4: a malformed fe_last_tenant escape throws again',
+    from: "      } catch {\n        return null\n      }\n    }\n  }\n  return null",
+    to: "      } finally {\n        void 0\n      }\n    }\n  }\n  return null",
+    tests: ['src/tests/fuzz/knownBugs.test.ts'],
+  },
+  {
+    id: 'M34', file: 'src/utils/format.ts',
+    what: 'B1: formatSize unit index no longer clamped to the table',
+    from: 'Math.min(Math.max(Math.floor(Math.log(bytes) / Math.log(1024)), 0), units.length - 1)',
+    to: 'Math.max(Math.floor(Math.log(bytes) / Math.log(1024)), 0)',
+    tests: ['src/tests/fuzz/knownBugs.test.ts', 'src/tests/fuzz/parsers.fuzz.test.ts'],
   },
 ]
