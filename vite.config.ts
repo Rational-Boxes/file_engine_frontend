@@ -109,6 +109,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // No unit test may reach a real network (see the file for why).
+    setupFiles: ['src/tests/setup/blockNetwork.ts'],
     include: ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
     reporters: ['default', 'html'],
     // Specs that pin a time zone (process.env.TZ) need their own process: a

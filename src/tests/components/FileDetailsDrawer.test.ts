@@ -102,6 +102,13 @@ const viewBtn = (w: ReturnType<typeof openWith>) =>
 const genBtn = (w: ReturnType<typeof openWith>) =>
   w.findAll('.view3d-btn').find((b) => b.text().includes('Generate'))
 
+// The drawer calls shareService.provenance(...).then(...) on every open. A bare
+// vi.fn() returns undefined, so every describe that did not set it raised an
+// unhandled "reading 'then'" rejection (44 of them) — the run still reported
+// green but exited 1, which hides a real failure in the noise. Default it here;
+// the provenance describe below overrides it per test.
+beforeEach(() => { provenance.mockResolvedValue({}) })
+
 describe('FileDetailsDrawer — 3D model section', () => {
   beforeEach(() => {
     setActivePinia(createPinia())

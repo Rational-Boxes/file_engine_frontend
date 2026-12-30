@@ -92,6 +92,8 @@ describe('a stored folder field shows its path', () => {
     // The symptom itself, stated directly.
     const w = render({ on_approved: APPROVED, on_rejected: REJECTED })
     await flushPromises()
+    // Guard: with no boxes rendered the loop asserts nothing and passes.
+    expect(boxes(w)).toHaveLength(2)
     for (const v of boxes(w)) {
       expect(v).not.toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-/i)
     }

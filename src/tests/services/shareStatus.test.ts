@@ -48,6 +48,8 @@ describe('share link status words', () => {
       }
     }
     walk(join(root, 'components')); walk(join(root, 'views'))
+    // Guard: a wrong root would scan nothing and pass vacuously.
+    expect(files.length).toBeGreaterThan(20)
     for (const f of files) {
       const src = readFileSync(f, 'utf8')
       expect(src, f).not.toMatch(/['"]Locked out['"]|>\s*Locked out\s*<|['"]Blocked['"]/)

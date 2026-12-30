@@ -18,6 +18,8 @@ import { allTopics, getTopic, renderTopic, searchTopics } from '@/help'
 
 describe('help registry', () => {
   it('every topic has the frontmatter the UI depends on', async () => {
+    // Guard: a registry that loaded no topics would pass the loop vacuously.
+    expect(allTopics().length).toBeGreaterThan(5)
     for (const t of allTopics()) {
       expect(t.id, 'id').toBeTruthy()
       expect(t.title, `${t.id}: title`).toBeTruthy()

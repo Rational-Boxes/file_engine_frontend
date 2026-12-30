@@ -57,7 +57,10 @@ describe('account email template tabs', () => {
   it('shows no raw machine key as a label', async () => {
     const w = mount(AccountEmailTemplates)
     await flushPromises()
-    for (const b of w.findAll('.subtabs button')) {
+    const buttons = w.findAll('.subtabs button')
+    // Guard: over an empty list the loop below asserts nothing and passes.
+    expect(buttons.length).toBeGreaterThan(0)
+    for (const b of buttons) {
       expect(b.text()).not.toMatch(/_/)
     }
   })
