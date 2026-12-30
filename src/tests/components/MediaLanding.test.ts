@@ -71,6 +71,8 @@ describe('MediaLanding', () => {
     const w = await mountIt()
     await w.get('[data-test="play"]').trigger('click')
     await flushPromises()
+    // Guard: peek + session at least; an empty call log would pass vacuously.
+    expect(calls.length).toBeGreaterThanOrEqual(2)
     for (const c of calls) {
       expect(c.init?.credentials).toBe('omit')
       expect(JSON.stringify(c.init?.headers ?? {})).not.toMatch(/Authorization/i)

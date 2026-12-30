@@ -50,8 +50,10 @@ function mountDash() {
     global: {
       stubs: {
         AppNav: { template: '<nav />' },
-        ReviewsInbox: { template: '<div />' },
-        SharingInbox: { template: '<div />' },
+        // DashboardView calls reviewsPanel.value?.load() / sharingPanel.value?.load():
+        // a template-only stub made each of those an unhandled TypeError.
+        ReviewsInbox: { template: '<div />', methods: { load() {} } },
+        SharingInbox: { template: '<div />', methods: { load() {} } },
         RouterLink: { name: 'RouterLink', props: ['to'], template: '<a><slot/></a>' },
       },
     },
@@ -174,6 +176,8 @@ describe('Dashboard attention divisions', () => {
     expect(w.text()).toContain('✓ Video watched')
     expect(w.text()).not.toContain('share_media_')                 // no raw kinds
     const tos = w.findAllComponents({ name: 'RouterLink' }).map((c) => c.props('to'))
+    // Guard: no links at all would pass the loop vacuously.
+    expect(tos.length).toBeGreaterThan(0)
     for (const to of tos) {
       expect(to).toEqual({ path: '/files', query: { file: 'video-1', tab: 'share' } })
     }
