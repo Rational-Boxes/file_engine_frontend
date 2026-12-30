@@ -68,6 +68,14 @@ describe('Retry-After parsing', () => {
     expect(parseRetryAfter('soon')).toBe(1)
     expect(parseRetryAfter('')).toBe(1)
   })
+
+  // Added 2026-12-30: mutant M25 (accept any finite number) survived the suite.
+  // A negative delay is not a legal Retry-After and must not become a wait.
+  it('does not take a negative number of seconds at face value', () => {
+    expect(parseRetryAfter('-1')).toBeGreaterThanOrEqual(0)
+    expect(parseRetryAfter('-30')).toBeGreaterThanOrEqual(0)
+    expect(parseRetryAfter('-1')).not.toBe(-1)
+  })
 })
 
 describe('the busy notice', () => {

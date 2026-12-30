@@ -120,6 +120,18 @@ describe('ShareTab — several links with a video', () => {
   })
 })
 
+// Added 2026-12-30: mutant M21 (drop the credentials check) survived the suite.
+describe('ShareTab — follow-link addresses with credentials', () => {
+  for (const url of ['https://user:pass@example.com/', 'https://user@example.com/', 'https://:pw@example.com/']) {
+    it(`refuses ${url}`, async () => {
+      const w = await mediaForm()
+      await fill(w, 0, 'Report', url)
+      expect(w.findAll('[data-test="follow-link-error"]')).toHaveLength(1)
+      expect(w.get('[data-test="create"]').attributes('disabled')).toBeDefined()
+    })
+  }
+})
+
 describe('ShareTab — reordering the links', () => {
   async function threeRows() {
     const w = await mediaForm()
