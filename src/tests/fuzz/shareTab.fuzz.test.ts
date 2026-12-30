@@ -15,13 +15,13 @@
 
 // Seeded fuzzing of ShareTab's client-side validation, through the component
 // (the rules are not exported): follow-link addresses on a video link, and the
-// recipient list. Iterations are a quarter of FUZZ_ITERATIONS — each one is a
+// recipient list and the "Limit downloads" count. Iterations are a quarter of FUZZ_ITERATIONS — each one is a
 // DOM round-trip.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { reactive } from 'vue'
-import { rng, iterations, where, anyString, NASTY_STRINGS } from './prng'
+import { rng, iterations, where, anyString, anyNumber, NASTY_STRINGS } from './prng'
 
 const { create, listForNode, revoke, capabilities, state, features } = vi.hoisted(() => ({
   create: vi.fn(), listForNode: vi.fn(), revoke: vi.fn(), capabilities: vi.fn(),
@@ -141,6 +141,36 @@ describe('fuzz: ShareTab recipient list', () => {
         expect(s, msg).not.toMatch(/[,;\s]/)
         expect(s.length, msg).toBeGreaterThan(0)
       }
+      w.unmount()
+    }
+  })
+})
+
+describe('fuzz: ShareTab "Limit downloads" count (B5)', () => {
+  it('Create is offered exactly when the count is a whole number 1..100, and that number is sent', async () => {
+    features.media = false
+    const r = rng()
+    const typedPool = ['0', '-0', '1', '100', '101', '-1', '1.5', '1e2', '1e400', '', ' ', 'abc', '5x', '0x10']
+    for (let i = 0; i < N; i++) {
+      const w = mountTab('Contract.pdf')
+      await flushPromises()
+      const typed = r.bool(0.5) ? r.pick(typedPool) : r.bool() ? String(r.int(-5, 120)) : String(anyNumber(r))
+      await w.get('input[placeholder^="name@example.com"]').setValue('a@example.com')
+      const box = w.get('[data-test="uses-budget"]')
+      await box.setValue(typed)
+      const msg = where('ShareTab/uses-budget', i, typed)
+      // What v-model.number makes of what the field actually holds.
+      const held = (box.element as HTMLInputElement).value
+      const n = Number.isNaN(parseFloat(held)) ? held : parseFloat(held)
+      const ok = typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 100
+      const disabled = w.get('[data-test="create"]').attributes('disabled') !== undefined
+      expect(disabled, msg).toBe(!ok)
+      expect(w.find('[data-test="uses-budget-error"]').exists(), msg).toBe(!ok)
+      create.mockClear()
+      await w.get('[data-test="create"]').trigger('click')
+      await flushPromises()
+      if (ok) expect(create.mock.calls[0][1].max_uses, msg).toBe(n)
+      else expect(create, msg).not.toHaveBeenCalled()
       w.unmount()
     }
   })

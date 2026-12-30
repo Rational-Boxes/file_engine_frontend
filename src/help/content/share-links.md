@@ -58,9 +58,11 @@ You will be asked for:
 - **How many times it can be used.** A "use" is spent when someone enters
   their code and the link opens for them, whether or not they then download
   anything. It is one visit, not one file: downloading again within the same
-  visit does not cost another. To let a download link be used any number of
-  times, untick **Limit downloads**; it then works until it expires or you
-  revoke it. (A drop box always has a file limit.)
+  visit does not cost another. With **Limit downloads** ticked, the number
+  must be a whole number from 1 to 100; anything else is marked on the form
+  and the link is not created until you correct it. To let a download link be
+  used any number of times, untick **Limit downloads**; it then works until it
+  expires or you revoke it. (A drop box always has a file limit.)
 - **A note** (optional) — a short description so you can recognise the link later.
 
 ### You send the link yourself

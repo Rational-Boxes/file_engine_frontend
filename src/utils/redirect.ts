@@ -21,9 +21,14 @@
 const KEY = 'fe.postLoginRedirect'
 
 // Only allow same-origin, absolute internal paths — never an external URL or a
-// protocol-relative ("//host") one (open-redirect guard).
+// protocol-relative ("//host") one (open-redirect guard). The WHATWG URL parser
+// (every browser) reads a backslash as a slash and drops tabs and newlines, so
+// "/\\host" and "/<TAB>/host" are "//host" too; any backslash, whitespace or
+// control character is refused outright rather than normalised.
 export function safeRedirect(raw: unknown): string {
-  if (typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//')) return raw
+  if (typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//')
+      // eslint-disable-next-line no-control-regex
+      && !/[\\\s\x00-\x1f\x7f]/.test(raw)) return raw
   return '/dashboard'
 }
 
