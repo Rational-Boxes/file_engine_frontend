@@ -148,8 +148,8 @@ Every target mixes in the shared out-of-range pool:
 
 ## Product bugs found
 
-Each is pinned in `src/tests/fuzz/knownBugs.test.ts` as a strict `it.fails`. Each was checked to fail for the
-stated reason, not for a test mistake. Source is unchanged.
+Each was pinned in `src/tests/fuzz/knownBugs.test.ts` as a strict `it.fails`. Each was checked to fail for the
+stated reason, not for a test mistake. All five are now fixed: see "Resolved (fix/hardening-findings)" below.
 
 | id | Bug | Impact |
 |---|---|---|
@@ -171,3 +171,59 @@ stated reason, not for a test mistake. Source is unchanged.
 - The `e2e/` scripts were not run because they need the live stack.
 - Small observation, not pinned: `truncateMiddle` can split a surrogate pair at the cut (an emoji next to the
   ellipsis becomes a lone surrogate).
+
+## Resolved (fix/hardening-findings)
+
+Branch `fix/hardening-findings` (from `main` at ad94e5d). Every `it.fails` pin in `knownBugs.test.ts` is now an
+ordinary test asserting the correct behaviour, with extra cases; no pin was deleted.
+
+| id | Fix |
+|---|---|
+| B5 (top priority) | `src/components/ShareTab.vue`: with **Limit downloads** ticked, the count must be a whole number from 1 to `MAX_USES_CAP` (100, share_service's default `SHARE_MAX_USES_CAP`). Anything else (0, negative, fractional, over 100, empty) shows a field error (`data-test="uses-budget-error"`), disables Create, and `create()` itself refuses. Unticked still sends `max_uses: 0` (unlimited). Help text in `src/help/content/share-links.md` now states the 1 to 100 bound. |
+| B2 | `src/utils/redirect.ts`: `safeRedirect` also refuses any backslash, whitespace or C0/DEL control character, so `/\\host` and `/<TAB>/host` give `/dashboard`. |
+| B3 | `src/utils/tokenStorage.ts`: an unparseable or non-object `fileengine_auth` reads as signed out and is cleared through `clearTokens()`. That also drops the tenant pin and the PKCE verifier, which is right for "signed out". |
+| B4 | `src/utils/lastTenant.ts`: `readCookie()` catches the `URIError` from a malformed escape and returns null ("nothing remembered"). It then falls back to localStorage, as an absent cookie does. |
+| B1 | `src/utils/format.ts`: the units run to YB and the index is clamped to `[0, last]`. Past YB the number grows (`"…YB"`), sub-byte values no longer index `-1`, and `Infinity` reads `"0 B"` like NaN. |
+
+Tests:
+- `knownBugs.test.ts` went from 6 to 18 tests. The new ones cover each bad count, the inclusive bounds 1 and
+  100, an empty box, unticked = `max_uses 0`, non-object tokens, and more redirect forms.
+- `parsers.fuzz` now checks `formatSize` over [1, 1023 YB], and checks that the `safeRedirect` output resolves
+  to the same origin under the WHATWG URL parser.
+- New `shareTab.fuzz` property: Create is offered exactly when the count is a whole number from 1 to 100, and
+  that number is the one sent.
+
+Mutation:
+- New mutants M29 to M34, one or two per fix.
+- M24's `from` text was retargeted to the clamped expression.
+
+Results after:
+- `vitest run`: 155 files, 1554 passed, 0 failed, 0 unhandled errors, exit 0.
+- Fuzz: passed at seeds 1, 99 and 12345 with `FUZZ_ITERATIONS=1000`.
+- `vue-tsc`: the same 4 errors as before, none new.
+- Mutation: `node scripts/mutation/run.mjs` 34/34 killed, 0 survived; source tree clean afterwards.
+
+Integration suites: the frontend has no DB, Redis, LDAP or S3-backed suites. Its only live tests are the
+`e2e/` browser scripts. They need the FileEngine services, which are still stopped (and must stay stopped), so
+they were not run.
+
+### Deploy notes
+
+- The SPA now refuses a chosen download count above 100 on its own. If production sets `SHARE_MAX_USES_CAP`
+  to something other than 100, the UI and the server disagree:
+  - With a higher cap, or `0` for no cap, users can no longer pick counts above 100 in the UI.
+  - With a lower cap, the server still rejects the count, as it did before.
+- The cap is not in `/capabilities`, so the UI cannot learn it. Before deploying, check `SHARE_MAX_USES_CAP`
+  in the share_service environment.
+
+### Decisions needed
+
+- Should share_service expose `max_uses_cap` in `/capabilities` so the UI follows the deployment cap? I
+  recommend yes. It is additive and backwards-compatible, and until then the UI keeps the hard-coded 100.
+
+### Still open (not pinned)
+
+- Drop-box "How many files" (`max_files`) has no client-side bound check. The server is the backstop. It was
+  left alone because it is outside B5's scope and its server bounds differ.
+- The folderPath M18 timeout-kill, the conditional gates, and the `truncateMiddle` surrogate split are as
+  listed above.
