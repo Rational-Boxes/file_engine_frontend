@@ -77,11 +77,34 @@ apiClient.interceptors.response.use(
 
 // Pull a human-readable message out of an axios error ({"error": "..."} bodies
 // from the bridge, else the transport message).
+// The reason a service gave, from either error shape the backends use: the
+// bridge's {"error": "..."} or FastAPI's {"detail": ...}, where detail is a
+// string, an object carrying error / message / reason, or (422) a list of
+// validation errors. Without the detail branch every ldap_manager, csai,
+// discussion or share refusal surfaced as axios's "Request failed with status
+// code 400" and the user never saw why.
 export function errorMessage(error: unknown, fallback = 'Request failed'): string {
   if (axios.isAxiosError(error)) {
-    return error.response?.data?.error || error.message || fallback
+    return reasonFrom(error.response?.data) || error.message || fallback
   }
   return error instanceof Error ? error.message : fallback
+}
+
+function reasonFrom(data: unknown): string {
+  if (!data || typeof data !== 'object') return ''
+  const d = data as { error?: unknown; detail?: unknown }
+  if (typeof d.error === 'string' && d.error) return d.error
+  const detail = d.detail
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) {
+    const first = detail[0] as { msg?: unknown } | undefined
+    return typeof first?.msg === 'string' ? first.msg : ''
+  }
+  if (detail && typeof detail === 'object') {
+    const o = detail as { error?: unknown; message?: unknown; reason?: unknown }
+    for (const v of [o.message, o.reason, o.error]) if (typeof v === 'string' && v) return v
+  }
+  return ''
 }
 
 // HTTP status of an axios error, if any (undefined for transport/non-axios).
