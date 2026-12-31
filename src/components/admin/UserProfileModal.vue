@@ -104,6 +104,19 @@
             </div>
           </section>
 
+          <section v-if="devices" class="up-section">
+            <h3>Remembered devices</h3>
+            <p class="up-sub">
+              Browsers where {{ firstName }} skips the second factor in this workspace:
+              {{ devices.count }}.
+            </p>
+            <div v-if="devices.count" class="up-actions">
+              <button class="up-btn" type="button" :disabled="busy" @click="forgetDevices">
+                Forget all
+              </button>
+            </div>
+          </section>
+
           <section class="up-section">
             <h3>Account</h3>
             <div class="up-actions">
@@ -198,6 +211,8 @@ const busy = ref(false)
 const error = ref('')
 const saved = ref(false)
 const reinvited = ref(false)
+// Remembered devices in this tenant; null when ldap_manager has no such route.
+const devices = ref<{ count: number } | null>(null)
 const confirming = ref(false)
 const panelEl = ref<HTMLElement | null>(null)
 const closeEl = ref<HTMLButtonElement | null>(null)
@@ -246,12 +261,16 @@ watch(
     reinvited.value = false
     user.value = null
     draftRoles.value = []
+    devices.value = null
     if (!uid) return
     loading.value = true
     try {
       const detail = await ldapAdminService.getUserProfile(uid)
       user.value = detail
       draftRoles.value = [...detail.roles]
+      // Best-effort and separate: an ldap_manager without the route just hides
+      // the section; it must never fail the profile itself.
+      void loadDevices(uid)
     } catch (e) {
       error.value = errorMessage(e, 'Could not load this profile')
     } finally {
@@ -290,6 +309,22 @@ async function run(fn: () => Promise<void>) {
     busy.value = false
   }
 }
+
+async function loadDevices(uid: string) {
+  try {
+    const got = await ldapAdminService.memberDevices(uid)
+    if (props.uid === uid) devices.value = { count: got.count }
+  } catch {
+    devices.value = null
+  }
+}
+
+const forgetDevices = () =>
+  run(async () => {
+    if (!user.value) return
+    await ldapAdminService.forgetMemberDevices(user.value.uid)
+    devices.value = { count: 0 }
+  })
 
 const saveRoles = () =>
   run(async () => {

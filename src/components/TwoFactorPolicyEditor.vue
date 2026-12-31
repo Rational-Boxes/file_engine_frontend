@@ -55,8 +55,33 @@
         authenticator on their next sign-in.
       </p>
 
+      <div v-if="rp" class="group remember">
+        <label class="check">
+          <input v-model="rememberOn" type="checkbox" :disabled="!rp.available" />
+          <span>
+            Allow members to remember a device
+            <em v-if="!rp.available" class="muted"> — not available on this deployment</em>
+          </span>
+        </label>
+        <label v-if="rememberOn" class="days">
+          Days before asking again
+          <input v-model.number="rememberDays" type="number" min="1" :max="rp.max_days" step="1" />
+          <span class="muted">up to {{ rp.max_days }}</span>
+        </label>
+        <p v-if="rememberOn && !daysValid" class="err">
+          Choose a whole number of days from 1 to {{ rp.max_days }}.
+        </p>
+        <p class="muted small">
+          A member who ticks “Remember this device” when signing in isn't asked for their
+          second factor again on that browser, in this workspace, until the period ends. Their
+          password is always asked. If someone has both their password and that browser, they
+          can sign in for that period. Turning this off forgets every remembered device in this
+          workspace at once.
+        </p>
+      </div>
+
       <div class="actions">
-        <button class="btn" :disabled="saving || !dirty || (requireMfa && !selected.length)" @click="save">
+        <button class="btn" :disabled="saving || !dirty || (requireMfa && !selected.length) || (rememberOn && !daysValid)" @click="save">
           {{ saving ? 'Saving…' : 'Save policy' }}
         </button>
         <button class="btn ghost" :disabled="saving || !dirty" @click="reset">Reset</button>
@@ -77,6 +102,12 @@ const selected = ref<string[]>([])
 // global identifier and won't bind it to setup scope, throwing ReferenceError at
 // render time.
 const requireMfa = ref(false)
+// Remember this device: shown only when the server reports the setting.
+const rememberOn = ref(false)
+const rememberDays = ref(0)
+const rp = computed(() => policy.value?.remember_device)
+const daysValid = computed(() => !!rp.value && Number.isInteger(rememberDays.value)
+  && rememberDays.value >= 1 && rememberDays.value <= rp.value.max_days)
 const loading = ref(true)
 const saving = ref(false)
 const saved = ref(false)
@@ -87,7 +118,10 @@ const dirty = computed(() => {
   if (!policy.value) return false
   const a = [...selected.value].sort().join(',')
   const b = [...policy.value.allowed_methods].sort().join(',')
-  return a !== b || requireMfa.value !== policy.value.require
+  const r = policy.value.remember_device
+  const rememberChanged = !!r && (rememberOn.value !== r.allowed
+    || (rememberOn.value && rememberDays.value !== r.days))
+  return a !== b || requireMfa.value !== policy.value.require || rememberChanged
 })
 
 onMounted(load)
@@ -107,6 +141,8 @@ function apply(p: TwoFactorPolicy) {
   policy.value = p
   selected.value = [...p.allowed_methods]
   requireMfa.value = p.require || p.required_by_deployment
+  rememberOn.value = !!p.remember_device?.allowed
+  rememberDays.value = p.remember_device?.days ?? 0
 }
 
 function reset() {
@@ -127,7 +163,11 @@ async function save() {
   try {
     // Send the full cap as null (inherit) so it tracks future deployment changes.
     const full = policy.value && selected.value.length === policy.value.deployment_methods.length
-    apply(await ldapAdminService.save2faPolicy(full ? null : selected.value, requireMfa.value))
+    const remember = rp.value
+      ? { allowed: rememberOn.value, days: rememberOn.value ? rememberDays.value : rp.value.days }
+      : undefined
+    apply(await ldapAdminService.save2faPolicy(full ? null : selected.value, requireMfa.value,
+      remember))
     saved.value = true
   } catch (e) {
     error.value = errorMessage(e, 'Could not save the 2FA policy')
@@ -146,6 +186,9 @@ h2 { margin: 0 0 4px; font-size: 16px; }
 .label { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
 .check { display: flex; align-items: center; gap: 8px; font-size: 14px; padding: 4px 0; }
 .check input { width: 16px; height: 16px; }
+.remember { margin-top: 14px; }
+.days { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 4px 0 0 24px; }
+.days input { width: 72px; padding: 4px 6px; }
 .require { margin-top: 8px; }
 .actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
 .btn { padding: 8px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--primary); color: #fff; font-size: 14px; cursor: pointer; }

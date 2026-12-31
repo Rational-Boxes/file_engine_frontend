@@ -147,12 +147,35 @@ describe('auth store', () => {
     await store.ldapLogin('alice', 'pw')
     const ok = await store.verify2fa('totp', '123456')
     expect(ok).toBe(true)
-    expect(authService.verify2fa).toHaveBeenCalledWith('mtok', 'totp', '123456')
+    expect(authService.verify2fa).toHaveBeenCalledWith('mtok', 'totp', '123456', false)
     // mfaChallenge is intentionally NOT cleared here — clearing it would unmount
     // <TwoFactorChallenge> before its emit('done') can trigger navigation. It is
     // cleared by the view (goAfterLogin) after it navigates away.
     expect(store.user).toBe('alice')
     expect(store.isAuthenticated).toBe(true)
+  })
+
+  it('verify2fa passes "remember this device" through, and carries the offer from login', async () => {
+    ;(authService.ldapLogin as any).mockResolvedValue({
+      kind: 'mfa', mfaToken: 'mtok', methods: ['email'], mustEnroll: false,
+      remember: { allowed: true, days: 14 },
+    })
+    ;(authService.verify2fa as any).mockResolvedValue(undefined)
+    ;(authService.whoami as any).mockResolvedValue({ user: 'alice', tenant: 'default', roles: [] })
+    const store = useAuthStore()
+    await store.ldapLogin('alice', 'pw')
+    expect(store.mfaChallenge?.remember).toEqual({ allowed: true, days: 14 })
+    expect(await store.verify2fa('email', '654321', true)).toBe(true)
+    expect(authService.verify2fa).toHaveBeenCalledWith('mtok', 'email', '654321', true)
+  })
+
+  it('logout forwards "forget this device" only when asked', async () => {
+    ;(authService.logout as any).mockResolvedValue(undefined)
+    const store = useAuthStore()
+    await store.logout()
+    expect(authService.logout).toHaveBeenLastCalledWith(false)
+    await store.logout(true)
+    expect(authService.logout).toHaveBeenLastCalledWith(true)
   })
 
   it('verify2fa keeps the challenge and reports an error on a wrong code', async () => {

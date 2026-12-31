@@ -2,7 +2,7 @@
 id: account-security
 title: Signing in & account security
 category: Your account
-keywords: [login, sign in, sso, oauth, password, reset, forgot, 2fa, two-factor, mfa, totp, authenticator, recovery, backup codes, profile, consent, authorize]
+keywords: [login, sign in, sso, oauth, password, reset, forgot, 2fa, two-factor, mfa, totp, authenticator, recovery, backup codes, remember device, remembered devices, trusted device, forget device, profile, consent, authorize]
 order: 1
 related: [webdav, getting-started]
 ---
@@ -44,6 +44,34 @@ code to confirm.
 **Signing in with 2FA on:** after your password, you're asked to confirm it's you.
 Depending on what's available you can use your **Authenticator** app, an emailed code
 (**Email**), or a **Recovery code**.
+
+### Remember this device
+
+If your workspace administrator allows it, the code step offers **Remember this
+device for N days**. Tick it and this browser won't ask for your second factor again
+in this workspace until that period ends. Your **password is always asked**. The
+period counts from the sign-in where you ticked it; using the browser doesn't
+extend it.
+
+- It's **unticked** unless you tick it, and it isn't offered when you sign in with a
+  recovery code.
+- **Don't tick it on a shared or public computer.** Anyone who has both your
+  password and that browser could sign in without your second factor.
+- It's remembered **per workspace**. Switching to another workspace that needs
+  two-factor still asks for it.
+
+Your **profile** lists your **Remembered devices** in every workspace, with where
+and when each one was remembered and when it runs out. From there you can:
+
+- **Forget** one device, or **Forget all** of them.
+- **Forget this device**, so the browser you're using asks for the code next time.
+- **Sign out and forget this device**, the choice for a computer you're leaving
+  behind. An ordinary **Sign out** keeps the device remembered.
+
+Every remembered device is forgotten automatically when you change or reset your
+password, turn two-factor off or set it up again, or regenerate your recovery
+codes. Your administrator can also forget them, and turning the option off for the
+workspace forgets everyone's devices there.
 
 ## Passwords
 

@@ -28,7 +28,15 @@ export interface Identity {
 // challenge token the caller completes via verify2fa().
 export type LoginResult =
   | { kind: 'session' }
-  | { kind: 'mfa'; mfaToken: string; methods: string[]; mustEnroll: boolean }
+  | { kind: 'mfa'; mfaToken: string; methods: string[]; mustEnroll: boolean; remember: RememberOffer }
+
+// Whether the challenge may offer "Remember this device", and for how long. The
+// tenant administrator decides; the browser keeps an HttpOnly cookie this code
+// never sees (ldap_manager SPEC_remember_device.md).
+export interface RememberOffer {
+  allowed: boolean
+  days: number
+}
 
 export interface TenantList {
   tenants: string[]
@@ -59,6 +67,7 @@ export const authService = {
         mfaToken: data.mfa_token,
         methods: data.methods || [],
         mustEnroll: !!data.must_enroll,
+        remember: { allowed: !!data.remember?.allowed, days: Number(data.remember?.days) || 0 },
       }
     }
     storeToken(data.token, data.expires_in)
@@ -94,12 +103,16 @@ export const authService = {
   // Complete a second-factor challenge (POST /v1/auth/2fa). On success the bridge
   // returns a full session, which we persist. Uses a bare axios call: the caller
   // holds only the challenge token, not yet a session bearer token.
-  async verify2fa(mfaToken: string, method: string, code: string): Promise<void> {
+  // `rememberDevice` asks the bridge to remember this browser; it sets the
+  // cookie itself, so nothing about it is stored here.
+  async verify2fa(mfaToken: string, method: string, code: string,
+    rememberDevice = false): Promise<void> {
     const { data } = await axios.post(`${API_BASE}/v1/auth/2fa`, {
       mfa_token: mfaToken,
       action: 'verify',
       method,
       code,
+      remember_device: rememberDevice,
     })
     storeToken(data.token, data.expires_in)
   },
@@ -128,11 +141,13 @@ export const authService = {
 
   // complete verifies the code, enables 2FA, and returns a full session + the
   // one-time recovery codes.
-  async complete2faEnrollment(mfaToken: string, code: string): Promise<{ recovery_codes: string[] }> {
+  async complete2faEnrollment(mfaToken: string, code: string,
+    rememberDevice = false): Promise<{ recovery_codes: string[] }> {
     const { data } = await axios.post(`${API_BASE}/v1/auth/2fa`, {
       mfa_token: mfaToken,
       action: 'enroll_complete',
       code,
+      remember_device: rememberDevice,
     })
     storeToken(data.token, data.expires_in)
     return { recovery_codes: data.recovery_codes || [] }
@@ -228,12 +243,22 @@ export const authService = {
   },
 
   // Revoke the token server-side (best effort) and clear it locally.
-  async logout(): Promise<void> {
+  // `forgetDevice` also forgets this browser for 2FA ("Sign out and forget this
+  // device"); an ordinary sign-out keeps it remembered.
+  async logout(forgetDevice = false): Promise<void> {
     try {
-      await apiClient.delete('/v1/auth/token')
+      await apiClient.delete('/v1/auth/token',
+        forgetDevice ? { params: { forget_device: 1 } } : undefined)
     } catch {
       // ignore — clearing the local token is what matters
     }
     tokenStorage.clearTokens()
+  },
+
+  // "Forget this device": the bridge drops this browser's remembered-device
+  // trust for the signed-in user (every tenant) and clears the cookie.
+  async forgetThisDevice(): Promise<number> {
+    const { data } = await apiClient.post<{ removed: number }>('/v1/auth/device/forget')
+    return data.removed ?? 0
   },
 }

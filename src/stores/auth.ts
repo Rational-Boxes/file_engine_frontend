@@ -54,7 +54,12 @@ interface AuthState {
   // short-lived challenge token + the methods the user may use. Cleared on
   // successful verification or a fresh login attempt. Its presence drives the
   // LoginView to show the 2FA challenge step.
-  mfaChallenge: { mfaToken: string; methods: string[]; mustEnroll: boolean } | null
+  mfaChallenge: {
+    mfaToken: string
+    methods: string[]
+    mustEnroll: boolean
+    remember: { allowed: boolean; days: number }
+  } | null
 }
 
 // The one boot-time identity load (see ensureInitialized). Module scope, not
@@ -342,6 +347,7 @@ export const useAuthStore = defineStore('auth', {
             mfaToken: result.mfaToken,
             methods: result.methods,
             mustEnroll: result.mustEnroll,
+            remember: result.remember,
           }
           return false
         }
@@ -369,7 +375,7 @@ export const useAuthStore = defineStore('auth', {
 
     // Complete an in-progress 2FA challenge with a code (TOTP / email / recovery).
     // On success a full session is established and the challenge is cleared.
-    async verify2fa(method: string, code: string) {
+    async verify2fa(method: string, code: string, rememberDevice = false) {
       if (!this.mfaChallenge) return false
       this.loading = true
       this.error = null
@@ -377,7 +383,7 @@ export const useAuthStore = defineStore('auth', {
         // Only THIS call decides success/failure of the code. Once it resolves,
         // the bridge has issued a full session (stored by authService) — the login
         // is done and must not be undone by a later hiccup.
-        await authService.verify2fa(this.mfaChallenge.mfaToken, method, code)
+        await authService.verify2fa(this.mfaChallenge.mfaToken, method, code, rememberDevice)
       } catch (e) {
         // A bad/expired code (or IP-binding failure) — keep the challenge so the
         // user can retry; do NOT clear the session state.
@@ -418,12 +424,13 @@ export const useAuthStore = defineStore('auth', {
 
     // Confirm grace enrollment with a code: enables 2FA and establishes the
     // session. Returns the one-time recovery codes on success, or null.
-    async complete2faEnrollment(code: string) {
+    async complete2faEnrollment(code: string, rememberDevice = false) {
       if (!this.mfaChallenge) return null
       this.loading = true
       this.error = null
       try {
-        const res = await authService.complete2faEnrollment(this.mfaChallenge.mfaToken, code)
+        const res = await authService.complete2faEnrollment(this.mfaChallenge.mfaToken, code,
+          rememberDevice)
         // Keep mfaChallenge set so <TwoFactorChallenge> stays mounted to show the
         // recovery codes; it's cleared by goAfterLogin once the user continues
         // (clearing it here would unmount the component and drop the codes).
@@ -550,7 +557,7 @@ export const useAuthStore = defineStore('auth', {
       this.mfaChallenge = null
     },
 
-    async logout() {
+    async logout(forgetDevice = false) {
       // Forget the workspace BEFORE the round-trip. Revoking does not need it,
       // and the await below is not a quiet moment: a sign-out navigates, and
       // App.vue's initTenantFromHost runs while the revoke is still in flight —
@@ -558,7 +565,7 @@ export const useAuthStore = defineStore('auth', {
       // of storage.
       this.forgetActiveTenant()
       // Revoke at the bridge (this still needs the token) and drop it locally.
-      await authService.logout()
+      await authService.logout(forgetDevice)
       this.forgetLocalSession()
     },
   },

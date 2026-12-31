@@ -74,6 +74,8 @@
 
       <TwoFactorSettings />
 
+      <RememberedDevices />
+
       <WebDavCredentials />
     </main>
   </div>
@@ -84,6 +86,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import AppNav from '@/components/AppNav.vue'
 import PasswordRequirements from '@/components/PasswordRequirements.vue'
 import TwoFactorSettings from '@/components/TwoFactorSettings.vue'
+import RememberedDevices from '@/components/RememberedDevices.vue'
 import WebDavCredentials from '@/components/WebDavCredentials.vue'
 import HelpIcon from '@/components/HelpIcon.vue'
 import { ldapAdminService, type Profile } from '@/services/ldapAdminService'

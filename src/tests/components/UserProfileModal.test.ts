@@ -21,6 +21,8 @@ const svc = vi.hoisted(() => ({
   setUserRoles: vi.fn(),
   removeUser: vi.fn(),
   reinvite: vi.fn(),
+  memberDevices: vi.fn(),
+  forgetMemberDevices: vi.fn(),
 }))
 
 vi.mock('@/services/ldapAdminService', async () => {
@@ -58,6 +60,7 @@ const $$ = (sel: string) => Array.from(document.querySelectorAll(sel)) as HTMLEl
 beforeEach(() => {
   vi.clearAllMocks()
   svc.getUserProfile.mockResolvedValue(profile())
+  svc.memberDevices.mockRejectedValue(new Error('no route'))
 })
 
 afterEach(() => {
@@ -292,5 +295,27 @@ describe('UserProfileModal', () => {
     await flushPromises()
     expect($('.up-err')?.textContent).toContain('not a member')
     expect($('.up-roles')).toBeNull()
+  })
+
+  it('shows the remembered-device count and forgets them all', async () => {
+    svc.memberDevices.mockResolvedValue({ count: 2, devices: [] })
+    svc.forgetMemberDevices.mockResolvedValue(undefined)
+    mountModal()
+    await flushPromises()
+    expect(svc.memberDevices).toHaveBeenCalledWith('ann@x.test')
+    expect(document.body.textContent).toContain('this workspace: 2.')
+    const btn = $$('button').find((b) => b.textContent?.trim() === 'Forget all')!
+    btn.click()
+    await flushPromises()
+    expect(svc.forgetMemberDevices).toHaveBeenCalledWith('ann@x.test')
+    expect(document.body.textContent).toContain('this workspace: 0.')
+  })
+
+  it('hides the section, and still loads the profile, when the route is absent', async () => {
+    mountModal()
+    await flushPromises()
+    expect($('.up-name')?.textContent).toContain('Ann Adams')
+    expect(document.body.textContent).not.toContain('Remembered devices')
+    expect($('.up-err')).toBeNull()
   })
 })
