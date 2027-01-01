@@ -41,6 +41,7 @@
         <form @submit.prevent="submitEnroll">
           <input v-model="enrollCode" inputmode="numeric" autocomplete="one-time-code"
                  maxlength="6" placeholder="123456" :disabled="!setup" autofocus />
+          <RememberDeviceOption v-if="offerRemember" v-model="rememberDevice" :days="challenge.remember.days" />
           <p v-if="auth.error" class="error">{{ auth.error }}</p>
           <button class="btn btn-primary" type="submit" :disabled="auth.loading || !setup || enrollCode.length < 6">
             {{ auth.loading ? 'Verifying…' : 'Enable & continue' }}
@@ -78,6 +79,10 @@
           :placeholder="method === 'recovery' ? 'xxxxx-xxxxx' : '123456'"
           autofocus
         />
+        <!-- Never for a recovery code: using one suggests the authenticator is
+             lost, which is not the moment to extend trust (spec §7.2). -->
+        <RememberDeviceOption v-if="offerRemember && method !== 'recovery'" v-model="rememberDevice"
+                              :days="challenge.remember.days" />
         <p v-if="auth.error" class="error">{{ auth.error }}</p>
         <button class="btn btn-primary" type="submit" :disabled="auth.loading || !code">
           {{ auth.loading ? 'Verifying…' : 'Verify' }}
@@ -102,6 +107,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import QrCode from '@/components/QrCode.vue'
+import RememberDeviceOption from '@/components/RememberDeviceOption.vue'
 
 const emit = defineEmits<{ (e: 'done'): void }>()
 const auth = useAuthStore()
@@ -109,8 +115,13 @@ const auth = useAuthStore()
 // mfaChallenge is guaranteed present while this component is mounted (LoginView
 // gates on it), but keep a safe default for the type.
 const challenge = computed(
-  () => auth.mfaChallenge ?? { mfaToken: '', methods: [], mustEnroll: false },
+  () => auth.mfaChallenge
+    ?? { mfaToken: '', methods: [], mustEnroll: false, remember: { allowed: false, days: 0 } },
 )
+// "Remember this device": offered only when the tenant allows it; unticked
+// until the user ticks it.
+const offerRemember = computed(() => challenge.value.remember.allowed && challenge.value.remember.days > 0)
+const rememberDevice = ref(false)
 
 // --- grace enrollment (mustEnroll): set up TOTP inline, then finish signing in ---
 const setup = ref<{ secret: string; otpauth_uri: string } | null>(null)
@@ -128,7 +139,8 @@ onMounted(async () => {
 
 async function submitEnroll() {
   if (enrollCode.value.length < 6) return
-  const codes = await auth.complete2faEnrollment(enrollCode.value.trim())
+  const codes = await auth.complete2faEnrollment(enrollCode.value.trim(),
+    offerRemember.value && rememberDevice.value)
   if (codes) recoveryCodes.value = codes   // shows the recovery-codes step, then Continue
 }
 
@@ -176,7 +188,8 @@ async function sendEmail() {
 
 async function submit() {
   if (!code.value) return
-  if (await auth.verify2fa(method.value, code.value.trim())) {
+  const remember = offerRemember.value && rememberDevice.value && method.value !== 'recovery'
+  if (await auth.verify2fa(method.value, code.value.trim(), remember)) {
     emit('done')
   }
 }

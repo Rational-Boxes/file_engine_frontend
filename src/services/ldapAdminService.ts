@@ -110,6 +110,28 @@ export interface TwoFactorPolicy {
   allowed_methods: string[]      // the methods this tenant permits (in force)
   require: boolean               // 2FA required for tenant members (tenant policy)
   required_by_deployment: boolean // env-forced required (locked on, read-only)
+  // "Remember this device" (SPEC_remember_device.md §5). Absent from an older
+  // ldap_manager, which is how the editor knows to hide the setting.
+  remember_device?: RememberDevicePolicy
+}
+
+export interface RememberDevicePolicy {
+  allowed: boolean        // members may remember a device in this tenant
+  days: number            // in force now (the tenant's choice, or the default)
+  max_days: number        // the deployment ceiling
+  default_days: number
+  available: boolean      // false when the deployment has no database for it
+}
+
+// A browser remembered for 2FA. No token or hash ever reaches the SPA.
+export interface RememberedDevice {
+  id: string
+  tenant: string
+  label: string           // coarse, e.g. "Firefox on Linux"
+  method: string          // the factor that remembered it
+  remembered_at: string
+  last_used_at: string | null
+  expires_at: string
 }
 
 export interface ServiceCredentialMeta {
@@ -198,8 +220,22 @@ export const ldapAdminService = {
     return (await ldapAdminClient.get('/v1/admin/2fa-policy')).data
   },
   // allowed_methods null = inherit the full deployment cap.
-  async save2faPolicy(allowed_methods: string[] | null, require: boolean): Promise<TwoFactorPolicy> {
-    return (await ldapAdminClient.put('/v1/admin/2fa-policy', { allowed_methods, require })).data
+  // `remember` omitted = leave the stored remember-device setting as it is.
+  async save2faPolicy(allowed_methods: string[] | null, require: boolean,
+    remember?: { allowed: boolean; days: number }): Promise<TwoFactorPolicy> {
+    const body: Record<string, unknown> = { allowed_methods, require }
+    if (remember) {
+      body.remember_device = remember.allowed
+      body.remember_days = remember.days
+    }
+    return (await ldapAdminClient.put('/v1/admin/2fa-policy', body)).data
+  },
+  // A member's remembered browsers in this tenant, and forgetting them all.
+  async memberDevices(uid: string): Promise<{ count: number; devices: RememberedDevice[] }> {
+    return (await ldapAdminClient.get(`/v1/admin/users/${encodeURIComponent(uid)}/2fa/devices`)).data
+  },
+  async forgetMemberDevices(uid: string): Promise<void> {
+    await ldapAdminClient.delete(`/v1/admin/users/${encodeURIComponent(uid)}/2fa/devices`)
   },
 
   // --- tenant admin: email templates ---
@@ -255,6 +291,16 @@ export const ldapAdminService = {
   // Regenerate recovery codes (invalidates the old set); requires a current TOTP.
   async twofaRegenerateRecovery(code: string): Promise<{ recovery_codes: string[] }> {
     return (await ldapAdminClient.post('/v1/me/2fa/recovery-codes', { code })).data
+  },
+  // The caller's own remembered browsers, every workspace.
+  async myDevices(): Promise<RememberedDevice[]> {
+    return (await ldapAdminClient.get('/v1/me/2fa/devices')).data.devices || []
+  },
+  async forgetMyDevice(id: string): Promise<void> {
+    await ldapAdminClient.delete(`/v1/me/2fa/devices/${encodeURIComponent(id)}`)
+  },
+  async forgetAllMyDevices(): Promise<void> {
+    await ldapAdminClient.delete('/v1/me/2fa/devices')
   },
 
   // --- self-service WebDAV/MCP credentials (key:secret, PROPOSAL §15/§16) ---

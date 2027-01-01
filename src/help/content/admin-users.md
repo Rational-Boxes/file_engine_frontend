@@ -2,7 +2,7 @@
 id: admin-users
 title: Managing users & access
 category: Administration
-keywords: [admin, administrator, tenant administration, users, invite, invitation, roles, groups, members, remove, administrators, erasure_admins, extraction_editors, share_external, two-factor, 2fa, policy, webdav, session, password, reset]
+keywords: [admin, administrator, tenant administration, users, invite, invitation, roles, groups, members, remove, administrators, erasure_admins, extraction_editors, share_external, two-factor, 2fa, policy, remember device, remembered devices, webdav, session, password, reset]
 order: 1
 related: [account-security, acl-basics, share-links, versions, prompt-sets, webdav]
 ---
@@ -111,7 +111,8 @@ Open the person and choose **Remove from workspace**, then confirm. This:
 - revokes their **WebDAV/MCP keys** for this workspace.
 
 It does **not** delete their account, touch any other workspace they belong to,
-or change their two-factor setup. Files they created stay where they are. You can
+or change their two-factor setup. It does forget any browsers they had
+[remembered](#account-security) for two-factor in this workspace. Files they created stay where they are. You can
 add them back later by inviting them again.
 
 Prefer this over unticking roles one by one on the **Roles** tab: only **Remove
@@ -129,7 +130,22 @@ The **Two-factor** tab sets the workspace's rules for
   prompted to set up an authenticator on their next sign-in. If it shows
   *enforced deployment-wide*, it's already required and you can't turn it off.
 
+- **Allow members to remember a device**: members may tick **Remember this
+  device** when they enter their code. That browser then skips the second factor
+  in this workspace for **Days before asking again** (14 unless you change it; your
+  deployment sets the most you can choose, normally 30). The password is always
+  asked. Anyone with a member's password *and* their remembered browser can sign
+  in during that period, so choose a period that suits how your people work. It's
+  off until you turn it on.
+
+  Turning it **off** forgets every remembered device in this workspace at once.
+  Shortening the period applies to devices already remembered.
+
 Requiring it needs at least one allowed method. Choose **Save policy** to apply.
+
+A person's profile shows how many **Remembered devices** they have in this
+workspace, with **Forget all** to make every one of those browsers ask for the
+second factor again. Use it if someone loses a laptop.
 
 Two-factor belongs to the person's account, not to the workspace, so someone who
 set it up for another workspace is already covered here.
