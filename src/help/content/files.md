@@ -2,7 +2,7 @@
 id: files
 title: Uploading & organizing files
 category: Working with files
-keywords: [files, upload, folder, browse, move, copy, rename, delete, undelete, trash, drag, drop, download, breadcrumbs, clipboard, thumbnail, preview, generate preview, icon, executable, archive, binary, zip, download folder, erase, erasure, permanent]
+keywords: [files, upload, folder, browse, move, copy, rename, delete, undelete, trash, drag, drop, download, breadcrumbs, clipboard, thumbnail, preview, generate preview, icon, executable, archive, binary, zip, download folder, erase, erasure, permanent, large file, resume, interrupted, cancel upload, chunked]
 order: 1
 related: [versions, editing, sharing, folder-actions, search, acl-inheritance]
 ---
@@ -48,7 +48,32 @@ There are two ways to add files:
   **Drop files to upload here** overlay.
 
 An **Uploads** tray appears at the bottom-right while transfers are in progress,
-showing each file's progress and letting you **Clear finished** when done.
+showing each file's progress and letting you **Clear finished** when done. While a
+file is uploading, **Cancel** next to it stops that file. A cancelled large file
+leaves nothing behind; a small new file may be left as an empty entry you can delete.
+
+### Large files
+
+Files of 64 MB or more are sent in pieces, a few at a time. You don't have to do
+anything differently, but it changes what happens when something goes wrong:
+
+- **A dropped connection doesn't start the upload over.** A piece that fails is
+  retried on its own, so a brief outage costs seconds, not the whole transfer.
+- **Nothing appears in the folder until the whole file has arrived.** Nobody sees
+  a half-uploaded file; it shows up complete, as one new file or one new version.
+- **An upload interrupted by closing or reloading the page can be resumed.** The
+  tray lists it under **Interrupted uploads**. To carry on, select **the same
+  file** again into **the same folder**: only the pieces that never arrived are
+  sent. (The browser can't reopen a file on its own, which is why you pick it
+  again.) If you'd rather not finish it, choose **Discard**.
+- Unfinished uploads are kept for a limited time (a day, unless your administrator
+  has changed it), then discarded. **Signing out** discards yours on this browser
+  straight away, so the next person to use it doesn't meet them.
+
+Your administrator sets the largest file you can upload (16 GB unless they have
+changed it) and may limit how many large uploads you have unfinished at once. If
+the server is short of space, a large upload is refused before it starts rather
+than failing part-way.
 
 > **Uploading a file that already exists doesn't overwrite it.** If you upload a file
 > whose name matches one already in the folder, FileEngine adds it as a **new

@@ -53,6 +53,8 @@ vi.mock('@/utils/tenantHost', async () => ({
 
 const { refreshCapabilities } = vi.hoisted(() => ({ refreshCapabilities: vi.fn(async () => {}) }))
 vi.mock('@/composables/useCapabilities', () => ({ refreshCapabilities }))
+const { uploadSignOut } = vi.hoisted(() => ({ uploadSignOut: vi.fn() }))
+vi.mock('@/services/chunkedUpload', () => ({ chunkedUpload: { signOut: uploadSignOut } }))
 
 import { useAuthStore } from '@/stores/auth'
 import { authService } from '@/services/authService'
@@ -176,6 +178,27 @@ describe('auth store', () => {
     expect(authService.logout).toHaveBeenLastCalledWith(false)
     await store.logout(true)
     expect(authService.logout).toHaveBeenLastCalledWith(true)
+  })
+
+  it('logout ends this user\'s chunked uploads BEFORE revoking the token (the DELETEs need it)', async () => {
+    const order: string[] = []
+    uploadSignOut.mockImplementation(async () => { order.push('uploads') })
+    ;(authService.logout as any).mockImplementation(async () => { order.push('revoke') })
+    const store = useAuthStore()
+    store.user = 'ann@example.com'
+    await store.logout()
+    expect(uploadSignOut).toHaveBeenCalledWith('ann@example.com')
+    expect(order).toEqual(['uploads', 'revoke'])
+  })
+
+  it('a failure ending uploads never blocks sign-out', async () => {
+    uploadSignOut.mockRejectedValue(new Error('boom'))
+    ;(authService.logout as any).mockResolvedValue(undefined)
+    const store = useAuthStore()
+    store.user = 'ann@example.com'
+    await store.logout()
+    expect(authService.logout).toHaveBeenCalled()
+    expect(store.user).toBeNull()
   })
 
   it('verify2fa keeps the challenge and reports an error on a wrong code', async () => {

@@ -16,33 +16,89 @@
 -->
 
 <template>
-  <div v-if="upload.queue.length" class="tray">
-    <div class="tray-head">
-      <span>
-        Uploads
-        <span v-if="upload.isUploading">· {{ upload.overallProgress }}%</span>
-      </span>
-      <button class="link" @click="upload.clearFinished()">Clear finished</button>
-    </div>
-    <div v-if="upload.isUploading" class="bar overall"><span :style="{ width: upload.overallProgress + '%' }" /></div>
-    <ul class="items">
-      <li v-for="u in upload.queue" :key="u.id">
-        <div class="row">
-          <span class="name" :title="u.name">{{ u.name }}</span>
-          <span class="status" :class="u.status">
-            {{ u.status === 'uploading' ? u.progress + '%' : u.status }}
-          </span>
-        </div>
-        <div class="bar"><span :class="u.status" :style="{ width: u.progress + '%' }" /></div>
-        <p v-if="u.error" class="err">{{ u.error }}</p>
-      </li>
-    </ul>
+  <div v-if="upload.queue.length || upload.interrupted.length" class="tray">
+    <template v-if="upload.queue.length">
+      <div class="tray-head">
+        <span>
+          Uploads
+          <span v-if="upload.isUploading">· {{ upload.overallProgress }}%</span>
+        </span>
+        <button class="link" @click="upload.clearFinished()">Clear finished</button>
+      </div>
+      <div v-if="upload.isUploading" class="bar overall"><span :style="{ width: upload.overallProgress + '%' }" /></div>
+      <ul class="items">
+        <li v-for="u in upload.queue" :key="u.id">
+          <div class="row">
+            <span class="name" :title="u.name">{{ u.name }}</span>
+            <span class="status" :class="u.status">
+              {{ statusLabel(u) }}
+            </span>
+            <button
+              v-if="u.status === 'uploading'"
+              class="link"
+              data-test="cancel-upload"
+              :aria-label="`Cancel uploading ${u.name}`"
+              @click="upload.cancel(u.id)"
+            >
+              Cancel
+            </button>
+          </div>
+          <div class="bar"><span :class="u.status" :style="{ width: u.progress + '%' }" /></div>
+          <p v-if="u.error" class="err">{{ u.error }}</p>
+        </li>
+      </ul>
+    </template>
+
+    <section v-if="upload.interrupted.length" class="interrupted" aria-label="Interrupted uploads">
+      <div class="tray-head"><span>Interrupted uploads</span></div>
+      <p class="hint">To resume, select the same file again in the same folder. Only the missing parts are sent.</p>
+      <ul class="items">
+        <li v-for="r in upload.interrupted" :key="r.uploadId" class="row">
+          <span class="name" :title="r.name">{{ r.name }} <span class="size">({{ formatSize(r.size) }})</span></span>
+          <button
+            class="link"
+            data-test="discard-interrupted"
+            :aria-label="`Discard the interrupted upload of ${r.name}`"
+            @click="upload.discardInterrupted(r.uploadId)"
+          >
+            Discard
+          </button>
+        </li>
+      </ul>
+    </section>
   </div>
 </template>
 
 <script setup lang="ts">
-import { useUploadStore } from '@/stores/upload'
+import { onMounted } from 'vue'
+import { useUploadStore, type UploadItem } from '@/stores/upload'
 const upload = useUploadStore()
+
+onMounted(() => upload.loadInterrupted())
+
+function statusLabel(u: UploadItem): string {
+  switch (u.status) {
+    case 'uploading':
+      return u.progress + '%'
+    case 'completed':
+      return 'Done'
+    case 'failed':
+      return 'Failed'
+    case 'cancelled':
+      return 'Cancelled'
+  }
+}
+
+function formatSize(n: number): string {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let i = 0
+  let v = n
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024
+    i++
+  }
+  return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`
+}
 </script>
 
 <style scoped>
@@ -133,6 +189,28 @@ const upload = useUploadStore()
 
 .bar > span.failed {
   background: var(--danger);
+}
+
+.status.cancelled {
+  color: var(--muted, #6b7280);
+}
+
+.bar > span.cancelled {
+  background: var(--muted, #9ca3af);
+}
+
+.interrupted {
+  margin-top: 12px;
+}
+
+.hint {
+  font-size: 12px;
+  margin: 0 0 8px;
+  color: var(--muted, #6b7280);
+}
+
+.size {
+  color: var(--muted, #6b7280);
 }
 
 .err {
