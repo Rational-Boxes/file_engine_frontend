@@ -22,6 +22,7 @@ import { getLastTenantFor, rememberTenantFor } from '@/utils/lastTenant'
 import { clearRedirect } from '@/utils/redirect'
 import { resetServingFromLoginOrigin } from '@/utils/loginOriginServe'
 import { activeTenantFromHost } from '@/utils/tenantHost'
+import { chunkedUpload } from '@/services/chunkedUpload'
 
 type AccessLevel = 'user' | 'editor' | 'admin'
 
@@ -564,6 +565,15 @@ export const useAuthStore = defineStore('auth', {
       // reading the tenant we are in the middle of forgetting straight back out
       // of storage.
       this.forgetActiveTenant()
+      // End this user's chunked uploads while the token still works: cancel
+      // those in flight and discard the parked ones, so the next person on this
+      // browser meets no half-finished upload of someone else's. Bounded and
+      // best-effort — it never holds up signing out.
+      try {
+        await chunkedUpload.signOut(this.user)
+      } catch {
+        // The sessions expire on the server regardless.
+      }
       // Revoke at the bridge (this still needs the token) and drop it locally.
       await authService.logout(forgetDevice)
       this.forgetLocalSession()

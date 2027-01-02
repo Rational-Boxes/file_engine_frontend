@@ -15,22 +15,30 @@
 
 import { defineStore } from 'pinia'
 import { uploadService } from '@/services/uploadService'
+import { chunkedUpload, UploadCancelled, type ResumeRecord } from '@/services/chunkedUpload'
 import { useFileStore } from '@/stores/files'
+import { useAuthStore } from '@/stores/auth'
 import { errorMessage } from '@/services/apiClient'
 
 export interface UploadItem {
   id: string
   name: string
-  status: 'uploading' | 'completed' | 'failed'
+  status: 'uploading' | 'completed' | 'failed' | 'cancelled'
   progress: number
   error?: string
 }
 
 let counter = 0
 
+// Outside the state: an AbortController is not something to make reactive.
+const controllers = new Map<string, AbortController>()
+
 export const useUploadStore = defineStore('upload', {
   state: () => ({
     queue: [] as UploadItem[],
+    // Large uploads that stopped part-way and can be resumed by selecting the
+    // same file into the same folder again (see chunkedUpload).
+    interrupted: [] as ResumeRecord[],
   }),
 
   getters: {
@@ -47,22 +55,58 @@ export const useUploadStore = defineStore('upload', {
     // Upload a batch into the directory; refresh the file list once done.
     async uploadFiles(parentUid: string, files: File[]) {
       const fileStore = useFileStore()
-      for (const file of files) {
+      const user = useAuthStore().user
+      // Queue the whole batch first, so each can be cancelled before it starts.
+      const batch = files.map((file) => {
         const id = `${Date.now()}-${counter++}`
         const item: UploadItem = { id, name: file.name, status: 'uploading', progress: 0 }
         this.queue.push(item)
+        controllers.set(id, new AbortController())
+        return { file, id }
+      })
+      for (const { file, id } of batch) {
+        // Through the store, so the updates are reactive.
+        const item = this.queue.find((u) => u.id === id) as UploadItem
+        const ctrl = controllers.get(id) as AbortController
         try {
-          await uploadService.upload(parentUid, file, (p) => {
-            item.progress = p
-          })
+          if (ctrl.signal.aborted) throw new UploadCancelled()
+          await uploadService.upload(
+            parentUid,
+            file,
+            (p) => {
+              item.progress = p
+            },
+            { user, signal: ctrl.signal },
+          )
           item.status = 'completed'
           item.progress = 100
         } catch (e) {
-          item.status = 'failed'
-          item.error = errorMessage(e, 'Upload failed')
+          if (e instanceof UploadCancelled || ctrl.signal.aborted) {
+            item.status = 'cancelled'
+          } else {
+            item.status = 'failed'
+            item.error = errorMessage(e, 'Upload failed')
+          }
+        } finally {
+          controllers.delete(id)
         }
       }
+      this.loadInterrupted()
       await fileStore.load()
+    },
+
+    /** Stop one upload. A chunked upload's server session is discarded too. */
+    cancel(id: string) {
+      controllers.get(id)?.abort()
+    },
+
+    loadInterrupted() {
+      this.interrupted = chunkedUpload.listInterrupted(useAuthStore().user)
+    },
+
+    async discardInterrupted(uploadId: string) {
+      await chunkedUpload.discard(useAuthStore().user, uploadId)
+      this.loadInterrupted()
     },
 
     clearFinished() {
